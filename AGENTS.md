@@ -17,12 +17,18 @@ Do not treat proposed designs or unresolved questions as confirmed decisions.
 - GnuCash is the sole accounting source of truth.
 - All accounting additions, corrections, and deletions happen in GnuCash.
 - Use Python and SQLite.
+- Target CPython 3.13 and later. Keep the minimum supported version in
+  `requires-python` and the development interpreter series in `.python-version`.
+- Use uv to install the project interpreter, manage the local `.venv`, and
+  resolve dependencies. Commit `uv.lock` for reproducible environments.
+- Declare application dependencies and tool configuration in `pyproject.toml`.
+  Put development tools in the `dev` dependency group; add runtime dependencies
+  only when justified by implementation needs.
+- Use Ruff for formatting and linting, and pytest as the test runner.
 - Imported accounting data is rebuildable. Local configuration, manual
   valuations, and historical market data must be preserved and backed up.
 - Do not introduce an ORM, web framework, background service, scheduler,
   or plugin system without a concrete requirement.
-- Use Ruff for formatting and basic linting once configured.
-- Keep dependency versions and tool configuration in pyproject.toml.
 
 ## Code Organization
 
@@ -104,6 +110,12 @@ Do not treat proposed designs or unresolved questions as confirmed decisions.
 - Preserve original quote currencies and historical transaction costs.
 
 ## Development and Verification
+
+- Install the selected Python with `uv python install 3.13`.
+- Resolve dependencies with `uv lock` and commit the resulting `uv.lock`.
+- Synchronize the local environment from the lockfile with `uv sync`.
+- Format with `uv run ruff format .` and lint with `uv run ruff check .`.
+- Run tests with `uv run pytest` once tests are present.
 
 - Read applicable instructions and relevant code before editing.
 - Resolve routine implementation details simply.
