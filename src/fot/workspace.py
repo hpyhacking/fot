@@ -33,8 +33,10 @@ def initialize(name: str) -> Path:
     config = directory / "config.toml"
     database = directory / DATABASE_NAME
     try:
+        config.touch(mode=0o600, exist_ok=False)
         config.write_text(
-            '[reporting]\nbase_currency = "CAD"\n\n[gnucash]\nbook = "book.gnucash"\n',
+            '[reporting]\nbase_currency = "CAD"\n\n[gnucash]\nbook = "book.gnucash"\n'
+            '\n[providers.eodhd]\napi_token = ""\n',
             encoding="utf-8",
         )
         _apply(database, new=True)

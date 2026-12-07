@@ -27,6 +27,14 @@ def main(argv: list[str] | None = None) -> int:
     report.add_argument(
         "--account", metavar="PATH", help="Include this account and its descendants."
     )
+    from . import market_cli
+
+    holdings = reports.add_parser(
+        "holdings", help="Value holdings in the configured reporting currency."
+    )
+    holdings.add_argument("--date", type=market_cli.day, default=date.today())
+    holdings.add_argument("--account")
+    market_cli.register(commands)
     args = parser.parse_args(argv)
 
     from .gnucash import open_gnucash
@@ -35,6 +43,10 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == "init":
             print(f"Initialized {initialize(args.name)}")
+        elif args.command in {"market", "instrument"}:
+            return market_cli.run(args, Path.cwd())
+        elif args.command == "portfolio" and args.action == "holdings":
+            print(market_cli.holdings(Path.cwd(), args.date, args.account))
         elif args.command == "portfolio":
             from .portfolio import balance, format_balances
 

@@ -24,7 +24,7 @@ def test_workspace_lifecycle(tmp_path, monkeypatch):
     assert config.read_text() == "# existing settings\n"
     with closing(sqlite3.connect("database.sqlite3")) as conn:
         assert conn.execute("select count(*) from _sqlite_migrations").fetchone() == (
-            4,
+            5,
         )
 
 
@@ -79,10 +79,12 @@ def test_upgrade_from_initial_schema(tmp_path, monkeypatch):
         patch.setattr(workspace, "migrations", original)
         old = workspace.initialize("old")
     workspace.migrate(old)
-    query = "SELECT name, sql FROM sqlite_schema WHERE name GLOB 'gnucash_*' OR name GLOB 'fot_*' ORDER BY name"
+    query = "SELECT name, sql FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%' ORDER BY name"
     with closing(sqlite3.connect(fresh / "database.sqlite3")) as new_conn:
         expected = new_conn.execute(query).fetchall()
-    assert len(expected) == 11
+    assert {"market_prices", "fx_rates", "instrument_settings"} <= {
+        name for name, _ in expected
+    }
     with closing(sqlite3.connect(old / "database.sqlite3")) as conn:
         assert conn.execute(query).fetchall() == expected
         conn.execute("PRAGMA foreign_keys = ON")

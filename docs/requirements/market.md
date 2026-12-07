@@ -23,20 +23,58 @@ Backfill historical market prices for the selected configured instrument. Retain
 
 ## `fot market status`
 
-Check market price-data validity. Exact status fields, thresholds, and output format remain to be specified; do not infer freshness rules that are not defined.
+Check market price-data validity. List active, paused and archived mappings, quote currencies, earliest and latest saved dates, and pending securities.
 
-## Proposed price record
+## `fot market price [SELECTOR] [--date DATE]`
 
-A `market_prices` record may contain:
+List every configured security and FX pair, with its latest saved observation on
+or before the cutoff (default: today). Show the observation date and mark missing
+quotes as `MISSING`. With a selector, report an error if it has no eligible quote.
 
-- `instrument_id`, `price_date`
-- `open`, `high`, `low`, `close`, `adjusted_close`, `volume`
-- Original quote `currency`
-- Data `source` and `fetched_at`
+## CLI workflow
 
-Use close for market-value calculations and adjusted close for historical return analysis where appropriate. The record layout is a proposal.
+Set the token in the workspace's `config.toml`:
 
-## Unresolved provider decisions
+```toml
+[providers.eodhd]
+api_token = "YOUR_EODHD_TOKEN"
+```
 
-- Verify EODHD coverage for instruments actually held.
-- Verify data licensing and long-term historical-data retention terms before relying on the service.
+New workspaces include an empty token field. A nonempty `EODHD_API_TOKEN`
+environment variable overrides the file value. Only EODHD network requests
+require the token. Apply `fot migrate` to existing workspaces for market tables.
+
+```sh
+fot market fx-config USD/CAD
+fot market update
+fot market status
+fot market price
+fot market price "TSX:RY"
+fot market price USD/CAD --date 2024-03-31
+fot market backfill "TSX:RY" --from 2024-01-01 --to 2024-03-31
+fot portfolio holdings
+```
+
+Use `fot market update SELECTOR` for one mapping. Bulk update skips archived
+and paused mappings. A failing provider or listing leaves its history intact,
+and other mappings continue. The command exits nonzero on partial failure.
+
+The first update stores the latest available observation through today.
+Later updates include the last saved date for the mapping to refresh that
+observation and fetch intervening days. Backfill requests an inclusive range.
+History is keyed by instrument ID and observation date. Each observation records
+the provider, symbol, configured currency, exact decimal value and UTC fetch time.
+EODHD supplies daily close and, where present, adjusted close. Holdings use close.
+When correcting a symbol or currency, explicitly backfill any historical dates
+that should be replaced. A price query reads local history and returns its actual
+date and the most recent observation on or before the requested date.
+
+FX pairs use BASE/QUOTE (quote units per unit of base). The default FX provider
+is Bank of Canada Valet; `fot market fx-config USD/CAD --source eodhd` selects
+the EODHD forex close instead. Rates are stored in a separate table and use
+the same update, backfill and query commands. Availability differs by provider.
+Provider access and retention rights depend on the user's subscription.
+
+Provider implementations live in `fot.providers`. Implement the daily observation
+and FX symbol methods and register the provider to add a source. The registry is
+internal; an external plugin system is unnecessary.

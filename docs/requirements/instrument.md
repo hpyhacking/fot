@@ -4,18 +4,10 @@
 
 Keep GnuCash symbols separate from provider symbols to avoid binding instrument identity to a market-data vendor. Use a local `instrument_id` to connect instrument settings and price history.
 
-A proposed `instrument_settings` record may include:
-
-- `instrument_id`
-- `commodity_guid`
-- `price_source`
-- `price_symbol`
-- `quote_currency`
-- `auto_update`
-- `active`
-- `first_seen_at`
-- `last_seen_at`
-- `archived_at`
+Local mappings store the stable instrument ID, optional source commodity GUID,
+selector, provider, provider symbol, quote currency and automatic-update flag.
+The current snapshot determines whether a mapped GnuCash commodity is active.
+Manual watch instruments and FX pairs have independent local identities.
 
 Illustrative mappings only; they are not a complete or verified provider coverage list:
 
@@ -34,7 +26,20 @@ List configured and discovered instruments, including their local identity and r
 
 ## `fot instrument config SYMBOL`
 
-Configure an instrument's price source, provider symbol, quote currency, and automatic update behavior as applicable. Exact prompts and options remain to be specified.
+Use the exact `NAMESPACE:SYMBOL` or GUID printed by `fot instrument pending`:
+
+```sh
+fot instrument pending
+fot instrument config "TSX:RY" --source eodhd --symbol RY.TO --currency CAD
+fot instrument list
+```
+
+Confirm the listing and its trading currency before mapping. Daily EODHD bars
+do not identify their quote currency. Automatic updates are enabled by default.
+Repeat the config command with `--no-auto-update` to pause. Use `--watch` with
+an unowned listing to track it before purchase. Once discovered, explicitly
+configure that listing to attach its GUID to the existing watch history.
+Archived mappings retain history, queryable by their local ID.
 
 ## `fot instrument pending`
 
