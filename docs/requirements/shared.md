@@ -28,14 +28,16 @@ SQLite is a rebuildable analytical database, not a second accounting ledger. Imp
 
 | Table | Purpose | Expected update approach |
 |---|---|---|
-| `commodities` | Imported GnuCash investment commodity definitions | Full snapshot |
-| `accounts` | Imported GnuCash account structure | Full snapshot |
-| `transactions` | Imported GnuCash transactions | Full snapshot |
-| `splits` | Imported GnuCash transaction entries | Full snapshot |
+| `gnucash_commodities` | Imported GnuCash investment commodity definitions | Full snapshot |
+| `gnucash_accounts` | Imported GnuCash account structure | Full snapshot |
+| `gnucash_transactions` | Imported GnuCash transactions | Full snapshot |
+| `gnucash_slots` | Imported GnuCash object attributes | Full snapshot |
+| `gnucash_splits` | Imported GnuCash transaction entries | Full snapshot |
 | `instrument_settings` | Local instrument identity and market-data settings | Persist locally |
 | `market_prices` | Historical market prices | Incremental updates |
 | `fx_rates` | Historical exchange rates | Incremental updates |
-| `sync_logs` | Synchronization history | Append records |
+| `fot_sync_logs` | Synchronization history | Append records |
+| `fot_sync_log_tables` | Per-table imported row counts | Append with successful sync |
 
 This is a starting proposal, not a fixed schema. Holdings, balances, market values, and allocation should be calculated dynamically through SQL views or Python rather than stored redundantly.
 

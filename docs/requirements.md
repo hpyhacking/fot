@@ -7,18 +7,26 @@ This is the requirements entry point, organized around the `fot` command tree. R
 | Command area | Requirements |
 |---|---|
 | Shared project behavior and data rules | [Shared requirements](requirements/shared.md) |
-| `fot gnucash sync` | [GnuCash](requirements/gnucash.md) |
+| `fot gnucash open`, `sync` | [GnuCash](requirements/gnucash.md) |
 | `fot market update`, `backfill`, `status` | [Market](requirements/market.md) |
 | `fot instrument list`, `config`, `pending` | [Instruments](requirements/instrument.md) |
 | `fot portfolio balance`, `allocation`, `performance` | [Portfolio](requirements/portfolio.md) |
 
 ## Top-Level Commands
 
-`AGENTS.md` assigns initialization, configuration, status, and backup/restore to the top-level `fot` command. Their detailed behavior, options, and output have not yet been specified; do not infer them from the command names.
+Run `fot init NAME` to create a new child directory containing `config.toml`
+and `database.sqlite3`. An existing directory is an error. The initial configuration
+records CAD as the reporting currency and sets `gnucash.book` to `book.gnucash`
+in the workspace directory. Create or save the book using GnuCash.
+
+Run `fot migrate` inside that directory to upgrade the existing FOT database.
+Both commands apply the migrations shipped with FOT through sqlite-utils.
+The migrations identify the database and create the GnuCash snapshot and sync history tables. Repeating an upgrade skips migrations already applied.
+
+The remaining top-level commands have not yet been specified in detail.
 
 | Command | Intended responsibility |
 |---|---|
-| `fot init` | Initialization |
 | `fot config` | Application configuration |
 | `fot status` | Application status |
 | `fot backup` / `fot restore` | Backup and restore |

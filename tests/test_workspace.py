@@ -1,0 +1,127 @@
+import sqlite3
+import tomllib
+from contextlib import closing
+
+import pytest
+from sqlite_utils import Migrations
+
+from fot import workspace
+from fot.cli import main
+from fot.migrations import initialize_database
+
+
+def test_workspace_lifecycle(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "family"]) == 0
+    directory = tmp_path / "family"
+    config = directory / "config.toml"
+    assert tomllib.loads(config.read_text())["reporting"]["base_currency"] == "CAD"
+    config.write_text("# existing settings\n")
+    assert main(["init", "family"]) == 1
+    monkeypatch.chdir(directory)
+    assert main(["migrate"]) == 0
+    assert main(["migrate"]) == 0
+    assert config.read_text() == "# existing settings\n"
+    with closing(sqlite3.connect("database.sqlite3")) as conn:
+        assert conn.execute("select count(*) from _sqlite_migrations").fetchone() == (
+            4,
+        )
+
+
+def test_reject_invalid_targets(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    for name in ("..", ".", "../outside", "nested/child", ""):
+        assert main(["init", name]) == 1
+    assert main(["migrate"]) == 1
+    assert not list(tmp_path.iterdir())
+    with closing(sqlite3.connect("database.sqlite3")) as conn:
+        conn.execute("create table unrelated(id integer)")
+    assert main(["migrate"]) == 1
+    with closing(sqlite3.connect("database.sqlite3")) as conn:
+        assert conn.execute("select name from sqlite_schema").fetchall() == [
+            ("unrelated",)
+        ]
+
+
+def test_upgrade_retry(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    directory = workspace.initialize("family")
+    upgrades = Migrations("fot")
+    upgrades(name="001_initialize")(initialize_database)
+    fail = True
+
+    @upgrades(name="002_example")
+    def example(db):
+        db.execute("create table example(id integer)")
+        if fail:
+            raise ValueError("interrupted")
+
+    monkeypatch.setattr(workspace, "migrations", upgrades)
+    with pytest.raises(ValueError, match="interrupted"):
+        workspace.migrate(directory)
+    with closing(sqlite3.connect(directory / "database.sqlite3")) as conn:
+        assert not conn.execute(
+            "select name from sqlite_schema where name='example'"
+        ).fetchall()
+    fail = False
+    workspace.migrate(directory)
+    workspace.migrate(directory)
+    with closing(sqlite3.connect(directory / "database.sqlite3")) as conn:
+        assert conn.execute("select count(*) from example").fetchone() == (0,)
+
+
+def test_upgrade_from_initial_schema(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    fresh = workspace.initialize("fresh")
+    original = Migrations("fot")
+    original(name="001_initialize")(initialize_database)
+    with monkeypatch.context() as patch:
+        patch.setattr(workspace, "migrations", original)
+        old = workspace.initialize("old")
+    workspace.migrate(old)
+    query = "SELECT name, sql FROM sqlite_schema WHERE name GLOB 'gnucash_*' OR name GLOB 'fot_*' ORDER BY name"
+    with closing(sqlite3.connect(fresh / "database.sqlite3")) as new_conn:
+        expected = new_conn.execute(query).fetchall()
+    assert len(expected) == 11
+    with closing(sqlite3.connect(old / "database.sqlite3")) as conn:
+        assert conn.execute(query).fetchall() == expected
+        conn.execute("PRAGMA foreign_keys = ON")
+        conn.execute(
+            "INSERT INTO fot_sync_logs VALUES (1, 'start', 'end', 'success', NULL)"
+        )
+        conn.execute("INSERT INTO fot_sync_log_tables VALUES (1, 'future_table', 0)")
+        conn.commit()
+        workspace.migrate(old)
+        assert conn.execute("SELECT * FROM fot_sync_log_tables").fetchall() == [
+            (1, "future_table", 0)
+        ]
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(
+                "INSERT INTO fot_sync_log_tables VALUES (2, 'future_table', 0)"
+            )
+
+
+def test_expand_existing_snapshot(tmp_path, monkeypatch):
+    from fot.migrations.m002_gnucash_snapshot import create_snapshot_tables
+
+    monkeypatch.chdir(tmp_path)
+    previous = Migrations("fot")
+    previous(name="001_initialize")(initialize_database)
+    previous(name="002_gnucash_snapshot")(create_snapshot_tables)
+    with monkeypatch.context() as patch:
+        patch.setattr(workspace, "migrations", previous)
+        existing = workspace.initialize("existing")
+    with closing(sqlite3.connect(existing / "database.sqlite3")) as conn:
+        conn.execute(
+            "INSERT INTO gnucash_commodities VALUES ('cad','CURRENCY','CAD',NULL,100)"
+        )
+        conn.execute(
+            "INSERT INTO gnucash_transactions VALUES ('t','2024-02-29','cad','Opening')"
+        )
+        conn.commit()
+        workspace.migrate(existing)
+        workspace.migrate(existing)
+        assert conn.execute(
+            "SELECT post_date, num, description FROM gnucash_transactions"
+        ).fetchone() == ("2024-02-29", None, "Opening")
+        conn.execute("UPDATE gnucash_transactions SET post_date=NULL")

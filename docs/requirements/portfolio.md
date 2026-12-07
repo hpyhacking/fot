@@ -15,9 +15,16 @@ Reports use CAD as the base currency. The intended calculation is:
 - Valuation currency conversion must not change historical transaction costs or adjusted cost base (ACB).
 - Missing prices, FX rates, or holdings data must not be silently treated as zero or hidden inside a complete-looking total. Identify missing data and make incomplete totals clear.
 
-## `fot portfolio balance [--date DATE]`
+## `fot portfolio balance [--date DATE] [--account PATH]`
 
-Show portfolio valuation for the current date or requested historical date. For a historical valuation, use holdings as of that date and prices and FX observations from that date or earlier.
+Read the last successful accounting snapshot. Report asset and liability accounts
+in their own currencies or security units, through the specified posting date
+(inclusive, default today). Use exact split quantities with their ledger signs.
+Display each account's own balance, including zero balances for accounts with a
+unit. Subtotal assets and liabilities separately by commodity. Exclude trading,
+income, expense, equity and template accounts. An optional full, colon-separated
+account path restricts the report to that account and its descendants.
+This reconciliation report does not require prices or exchange rates.
 
 ## `fot portfolio allocation`
 

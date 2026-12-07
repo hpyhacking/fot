@@ -34,7 +34,7 @@ Do not treat proposed designs or unresolved questions as confirmed decisions.
 
 - Use one Python package with a unified fot command.
 - Place application code in src/fot and create modules as needed.
-- Top-level commands handle initialization, configuration, status,
+- Top-level commands handle initialization, database migration, configuration, status,
   and backup/restore.
 - Business command groups are gnucash, market, instrument, and portfolio.
 - Share necessary code without adding forwarding-only layers.
@@ -94,6 +94,13 @@ Do not treat proposed designs or unresolved questions as confirmed decisions.
   precision requirements.
 - Keep analytical approximations separate from authoritative amounts
   and quantities.
+- Keep each schema migration in its own numbered module under src/fot/migrations.
+  Append new migrations to the registry in order. Preserve released migration
+  names and bodies; make corrections in a new migration.
+- Treat migration history as append-only once a migration has been applied to
+  a persistent workspace: never edit, rename, remove, or reorder that migration.
+  For each new migration, verify that upgrading a prior database preserves its
+  data, produces the same schema as a fresh initialization, and is safe to repeat.
 - Use parameterized SQL and transactions for related writes.
 - Make synchronization atomic and idempotent.
 - A failed sync must preserve the last valid snapshot.
