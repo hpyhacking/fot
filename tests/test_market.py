@@ -91,9 +91,7 @@ def test_market_workflow(tmp_path, monkeypatch, capsys):
         "market", "price", "TSX:RY", "--date", "2024-01-02"
     )
     assert "1.3250" in run("market", "price", "USD/CAD", "--date", "2024-01-03")
-    assert "28.08\tCAD\t1\t-\t28.08" in run(
-        "portfolio", "holdings", "--date", "2024-01-06"
-    )
+    assert "28.08 CAD\t28.08" in run("portfolio", "holdings", "--date", "2024-01-06")
     with closing(sqlite3.connect(path)) as db, db:
         db.execute(
             "INSERT INTO gnucash_commodities(guid,namespace,mnemonic,fraction) VALUES ('usd','CURRENCY','USD',100)"
@@ -105,11 +103,12 @@ def test_market_workflow(tmp_path, monkeypatch, capsys):
             "INSERT INTO gnucash_splits(guid,tx_guid,account_guid,value_num,value_denom,quantity_num,quantity_denom) VALUES ('usd1','t','cash',10,1,10,1)"
         )
 
-    def report(day):
-        return run("portfolio", "holdings", "--date", day)
+    def report(day, *args):
+        return run("portfolio", "holdings", "--date", day, *args)
 
-    assert "USD\t1.3250\t2024-01-02\t13.25" in report("2024-01-06")
-    assert "USD\tMISSING\t-\tMISSING" in report("2024-01-01")
+    assert "10.00 USD\t13.25" in report("2024-01-06")
+    assert "USD\t-\t1.3250\t2024-01-02" in report("2024-01-06", "--details")
+    assert "10.00 USD\tMISSING" in report("2024-01-01")
     assert report("2024-01-06").splitlines()[-1] == "Total (CAD)\t41.32"
     assert (
         report("2024-01-01").splitlines()[-1]
@@ -128,7 +127,7 @@ def test_market_workflow(tmp_path, monkeypatch, capsys):
         )
     )
     usd_report = report("2024-01-06")
-    assert "Value (USD)" in usd_report and "USD\t1\t-\t10.00" in usd_report
+    assert "VALUE (USD)" in usd_report and "10.00 USD\t10.00" in usd_report
     quotes.append({"date": "broken", "close": 0})
     assert main(["market", "update"]) == 1
     output = capsys.readouterr()
@@ -228,3 +227,30 @@ def test_upgrade_synced_workspace_to_market_schema(tmp_path, monkeypatch):
         assert old.execute("SELECT string_val FROM gnucash_slots").fetchone() == (
             "keep",
         )
+
+
+def test_holdings_money_format_in_terminal_and_export(tmp_path, monkeypatch, capsys):
+    import sys
+
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "family"]) == 0
+    monkeypatch.chdir(tmp_path / "family")
+    with closing(sqlite3.connect("database.sqlite3")) as db, db:
+        db.executescript("""
+            INSERT INTO fot_sync_logs VALUES(1,'start','end','success',NULL);
+            INSERT INTO gnucash_commodities(guid,namespace,mnemonic,fraction)
+            VALUES ('cad','CURRENCY','CAD',100);
+            INSERT INTO gnucash_accounts(guid,name,account_type,commodity_guid)
+            VALUES ('acct','Cash','BANK','cad');
+            INSERT INTO gnucash_transactions(guid,currency_guid,post_date)
+            VALUES ('t','cad','2024-01-01');
+            INSERT INTO gnucash_splits(guid,tx_guid,account_guid,value_num,value_denom,quantity_num,quantity_denom)
+            VALUES ('s','t','acct',-12345670,100,-12345670,100);
+        """)
+    command = ["portfolio", "holdings", "--date", "2024-01-01"]
+    assert main(command) == 0
+    assert "-123456.70 CAD" in capsys.readouterr().out
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
+    monkeypatch.setenv("COLUMNS", "120")
+    assert main(command) == 0
+    assert capsys.readouterr().out.count("-123,456.70") == 3

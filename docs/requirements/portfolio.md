@@ -26,16 +26,23 @@ income, expense, equity and template accounts. An optional full, colon-separated
 account path restricts the report to that account and its descendants.
 This reconciliation report does not require prices or exchange rates.
 
-## `fot portfolio holdings [--date DATE] [--account PATH]`
+## `fot portfolio holdings [--date DATE] [--account PATH] [--details]`
 
 Read nonzero native-unit balances and local closing prices through the cutoff
 in the same SQLite snapshot. Report the security quantity, observation date
 and market value in its original quote currency. Cash shows its native amount.
+Split the account path at its first colon. Show the top-level account and the
+remaining path in separate columns, using an em dash for an empty remainder.
+Show the unit, quantity and native market value in the summary. Include the price,
+quote currency, FX rate and observation dates in a second table with `--details`.
+Terminal tables use uppercase column headings with a shared ACCOUNT heading
+for both path components. Tab-separated exports label the two fields individually.
 Also show the value in `reporting.base_currency` from `config.toml` (default CAD).
 Use the latest direct quote-to-base FX rate through the cutoff and show its
 rate and observation date. Display monetary values rounded half to even using
 the decimal precision of the book currency, defaulting to two decimal places.
-Perform the conversion before rounding. Flag missing prices and FX rates explicitly.
+Group thousands with commas in terminal market values and totals. Keep exported
+amounts free of grouping separators. Perform the conversion before rounding. Flag missing prices and FX rates explicitly.
 Sum the unrounded reporting-currency values for the selected date and account
 scope, then round the total for display. If any holding lacks a valuation,
 show INCOMPLETE and the number of missing valuations in the total line.

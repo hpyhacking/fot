@@ -6,8 +6,10 @@ from fractions import Fraction
 from pathlib import Path
 
 from . import market
+from .holdings_view import HoldingRow, render_holdings
 from .portfolio import account_balances, format_quantity
 from .providers import PROVIDERS
+from .table import table
 
 
 def day(text: str) -> date:
@@ -88,13 +90,11 @@ def run(args, directory: Path) -> int:
             print(f"Configured {args.selector} (ID {ident}) with {args.source}.")
         elif args.action in {"pending", "list", "status"}:
             if args.action != "pending":
-                print(
-                    "ID\tInstrument\tProvider\tSymbol\tCurrency\tUpdates\tFirst\tLast"
-                )
+                configured = []
                 for row in market.settings(db):
-                    table, _ = market.storage(row)
+                    storage, _ = market.storage(row)
                     first, last = db.execute(
-                        f"SELECT MIN(observed_on), MAX(observed_on) FROM {table} WHERE instrument_id=?",
+                        f"SELECT MIN(observed_on), MAX(observed_on) FROM {storage} WHERE instrument_id=?",
                         (row["instrument_id"],),
                     ).fetchone()
                     state = (
@@ -104,26 +104,40 @@ def run(args, directory: Path) -> int:
                         if row["auto_update"]
                         else "off"
                     )
-                    print(
-                        "\t".join(
-                            map(
-                                str,
-                                (
-                                    row["instrument_id"],
-                                    row["label"],
-                                    row["source"],
-                                    row["symbol"],
-                                    row["currency"],
-                                    state,
-                                    first or "-",
-                                    last or "-",
-                                ),
-                            )
-                        )
+                    configured.append(
+                        [
+                            str(row["instrument_id"]),
+                            row["label"],
+                            row["source"],
+                            row["symbol"],
+                            row["currency"],
+                            state,
+                            first or "-",
+                            last or "-",
+                        ]
                     )
-            print("Pending security\tGUID\tName")
-            for guid, label, name in market.pending(db):
-                print(f"{label}\t{guid}\t{name or ''}")
+                print(
+                    table(
+                        [
+                            "ID",
+                            "Instrument",
+                            "Provider",
+                            "Symbol",
+                            "Currency",
+                            "Updates",
+                            "First",
+                            "Last",
+                        ],
+                        configured,
+                        numeric=(0,),
+                    )
+                )
+                if sys.stdout.isatty():
+                    print()
+            pending = [
+                [label, guid, name or ""] for guid, label, name in market.pending(db)
+            ]
+            print(table(["Pending security", "GUID", "Name"], pending))
         elif args.action == "price":
             db.execute("BEGIN")
             rows = (
@@ -134,7 +148,7 @@ def run(args, directory: Path) -> int:
             if not rows:
                 print("No configured instruments or FX pairs.")
                 return 0
-            lines = ["Instrument\tDate\tPrice or rate\tCurrency\tProvider\tSymbol"]
+            prices = []
             for row in rows:
                 record = market.lookup(db, row, args.date)
                 if record is None:
@@ -149,8 +163,21 @@ def run(args, directory: Path) -> int:
                         row["source"],
                         row["symbol"],
                     )
-                lines.append("\t".join([row["label"], *record]))
-            print("\n".join(lines))
+                prices.append([row["label"], *record])
+            print(
+                table(
+                    [
+                        "Instrument",
+                        "Date",
+                        "Price or rate",
+                        "Currency",
+                        "Provider",
+                        "Symbol",
+                    ],
+                    prices,
+                    numeric=(2,),
+                )
+            )
         else:
             if args.selector:
                 targets = [market.resolve(db, args.selector)]
@@ -178,7 +205,9 @@ def run(args, directory: Path) -> int:
     return 0
 
 
-def holdings(directory: Path, cutoff: date, account: str | None) -> str:
+def holdings(
+    directory: Path, cutoff: date, account: str | None, *, details: bool = False
+) -> str:
     with (directory / "config.toml").open("rb") as file:
         reporting = tomllib.load(file).get("reporting")
     base = reporting.get("base_currency") if isinstance(reporting, dict) else None
@@ -188,10 +217,7 @@ def holdings(directory: Path, cutoff: date, account: str | None) -> str:
         raise ValueError(
             "Set reporting.base_currency to a three-letter uppercase currency code."
         )
-    lines = [
-        f"Holdings as of {cutoff}",
-        f"Account\tQuantity\tUnit\tClose\tPrice date\tValue\tCurrency\tFX rate\tFX date\tValue ({base})",
-    ]
+    rows = []
     with market.connection(directory) as db:
         db.execute("BEGIN")
         settings = market.settings(db)
@@ -209,12 +235,12 @@ def holdings(directory: Path, cutoff: date, account: str | None) -> str:
         }
         total = Fraction(0)
         missing = 0
-        base_format = f".{places.get(base, 2)}f"
+        grouping = "," if sys.stdout.isatty() else ""
+        base_format = f"{grouping}.{places.get(base, 2)}f"
         for holding in account_balances(db, cutoff, account):
             if not holding.quantity:
                 continue
             qty = format_quantity(holding.quantity)
-            prefix = [holding.path, qty, holding.unit]
             if holding.commodity_guid in currency_guids:
                 close, price_date, currency = "-", "-", holding.unit
                 value = holding.quantity
@@ -224,10 +250,18 @@ def holdings(directory: Path, cutoff: date, account: str | None) -> str:
                 if obs is None:
                     missing += 1
                     currency = mapping["currency"] if mapping else "-"
-                    lines.append(
-                        "\t".join(
-                            prefix
-                            + ["MISSING", "-", "-", currency, "-", "-", "MISSING"]
+                    rows.append(
+                        HoldingRow(
+                            holding.path,
+                            qty,
+                            holding.unit,
+                            "MISSING",
+                            "-",
+                            "-",
+                            currency,
+                            "-",
+                            "-",
+                            "MISSING",
                         )
                     )
                     continue
@@ -237,7 +271,7 @@ def holdings(directory: Path, cutoff: date, account: str | None) -> str:
                     obs["currency"],
                 )
                 value = holding.quantity * Fraction(close)
-            native = format(value, f".{places.get(currency, 2)}f")
+            native = format(value, f"{grouping}.{places.get(currency, 2)}f")
             if currency == base:
                 total += value
                 conversion = ["1", "-", native]
@@ -255,13 +289,21 @@ def holdings(directory: Path, cutoff: date, account: str | None) -> str:
                 else:
                     missing += 1
                     conversion = ["MISSING", "-", "MISSING"]
-            lines.append(
-                "\t".join(prefix + [close, price_date, native, currency] + conversion)
+            rows.append(
+                HoldingRow(
+                    holding.path,
+                    qty,
+                    holding.unit,
+                    close,
+                    price_date,
+                    native,
+                    currency,
+                    *conversion,
+                )
             )
     result = (
         f"INCOMPLETE (missing valuations: {missing})"
         if missing
         else format(total, base_format)
     )
-    lines.append(f"Total ({base})\t{result}")
-    return "\n".join(lines)
+    return render_holdings(rows, base, cutoff, result, details)

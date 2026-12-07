@@ -7,6 +7,7 @@ from fractions import Fraction
 from pathlib import Path
 
 from .migrations import APPLICATION_ID
+from .table import table
 from .workspace import DATABASE_NAME
 
 ASSETS = {"ASSET", "BANK", "CASH", "STOCK", "MUTUAL", "RECEIVABLE", "CURRENCY"}
@@ -127,18 +128,24 @@ def format_quantity(amount: Fraction) -> str:
 
 
 def format_balances(rows: list[Balance], cutoff: date) -> str:
-    lines = [f"Balances as of {cutoff}", "Account\tType\tUnit\tBalance"]
+    body = []
     totals = defaultdict(Fraction)
     for row in rows:
-        lines.append(
-            f"{row.path}\t{row.kind}\t{row.unit}\t{format_quantity(row.quantity)}"
-        )
+        body.append([row.path, row.kind, row.unit, format_quantity(row.quantity)])
         group = "Assets" if row.kind in ASSETS else "Liabilities"
         totals[group, row.unit, row.commodity_guid] += row.quantity
+    lines = [
+        f"Balances as of {cutoff}",
+        table(["Account", "Type", "Unit", "Balance"], body, numeric=(3,)),
+    ]
     if rows:
-        lines.extend(["", "Subtotal\tUnit\tBalance"])
-        for (group, unit, _), amount in sorted(totals.items()):
-            lines.append(f"{group}\t{unit}\t{format_quantity(amount)}")
+        subtotals = [
+            [group, unit, format_quantity(amount)]
+            for (group, unit, _), amount in sorted(totals.items())
+        ]
+        lines.extend(
+            ["", table(["Subtotal", "Unit", "Balance"], subtotals, numeric=(2,))]
+        )
     else:
         lines.append("No asset or liability accounts with a unit in this scope.")
     return "\n".join(lines)

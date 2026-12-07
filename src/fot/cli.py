@@ -34,6 +34,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     holdings.add_argument("--date", type=market_cli.day, default=date.today())
     holdings.add_argument("--account")
+    holdings.add_argument(
+        "--details",
+        action="store_true",
+        help="Show prices, FX rates and observation dates.",
+    )
     market_cli.register(commands)
     args = parser.parse_args(argv)
 
@@ -46,7 +51,11 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command in {"market", "instrument"}:
             return market_cli.run(args, Path.cwd())
         elif args.command == "portfolio" and args.action == "holdings":
-            print(market_cli.holdings(Path.cwd(), args.date, args.account))
+            print(
+                market_cli.holdings(
+                    Path.cwd(), args.date, args.account, details=args.details
+                )
+            )
         elif args.command == "portfolio":
             from .portfolio import balance, format_balances
 
