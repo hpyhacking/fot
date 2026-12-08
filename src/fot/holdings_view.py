@@ -3,6 +3,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 
+from .table import account_cells, render_table, result_table, split_account
+
 
 @dataclass(frozen=True)
 class HoldingRow:
@@ -24,8 +26,7 @@ def render_holdings(
     summary = []
     observations = []
     for row in rows:
-        top, _, account = row.path.partition(":")
-        path = (top, account or "—")
+        path = split_account(row.path)
         native = f"{row.native} {row.currency}" if row.native != "-" else "MISSING"
         summary.append((*path, row.unit, row.quantity, native, row.value))
         if details:
@@ -54,26 +55,12 @@ def render_holdings(
                 lines.append(f"Total ({base})\t{total}")
             return "\n".join(lines)
 
-        from rich import box
-        from rich.cells import cell_len
-        from rich.console import Console
         from rich.table import Table
         from rich.text import Text
 
-        console = Console(highlight=False, markup=False)
-        grid = Table(
-            title=title,
-            title_justify="left",
-            box=box.ROUNDED,
-            padding=(0, int(console.width >= 100)),
-        )
+        console, grid = result_table(title)
         grid.add_column("ACCOUNT", justify="right", overflow="fold")
-        # Use common widths so both path components align across rows.
-        top_width = min(
-            max((cell_len(row[0]) for row in body), default=1),
-            max(1, console.width // 4),
-        )
-        path_width = max((cell_len(row[1]) for row in body), default=1)
+        accounts = account_cells([(row[0], row[1]) for row in body], console.width)
         if "QUANTITY" in headers:
             quantity_index = headers.index("QUANTITY")
             parts = [row[quantity_index].partition(".") for row in body]
@@ -94,10 +81,6 @@ def render_holdings(
                 overflow="fold",
             )
         for row_number, values in enumerate(body):
-            account = Table.grid(padding=(0, 1), expand=True)
-            account.add_column(width=top_width, justify="right", overflow="fold")
-            account.add_column(width=path_width, justify="right", overflow="fold")
-            account.add_row(Text(values[0]), Text(values[1]))
             cells = [Text(value) for value in values[2:]]
             if "QUANTITY" in headers and decimal_width:
                 whole, dot, digits = parts[row_number]
@@ -106,15 +89,13 @@ def render_holdings(
                 quantity.add_column(width=decimal_width)
                 quantity.add_row(whole, dot + digits)
                 cells[quantity_index - 2] = quantity
-            grid.add_row(account, *cells)
+            grid.add_row(accounts[row_number], *cells)
         if footer:
             grid.add_section()
             grid.add_row(
                 f"Total ({base})", *([""] * (len(headers) - 3)), total, style="bold"
             )
-        with console.capture() as capture:
-            console.print(grid)
-        return capture.get().rstrip("\n")
+        return render_table(console, grid)
 
     account_headers = ["TOP-LEVEL ACCOUNT", "ACCOUNT", "UNIT"]
     report = section(

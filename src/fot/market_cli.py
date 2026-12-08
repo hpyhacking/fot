@@ -5,7 +5,7 @@ from datetime import date
 from fractions import Fraction
 from pathlib import Path
 
-from . import market
+from . import classification_cli, market
 from .holdings_view import HoldingRow, render_holdings
 from .portfolio import account_balances, format_quantity
 from .providers import PROVIDERS
@@ -24,7 +24,14 @@ def register(commands) -> None:
         "instrument", help="Configure instrument mappings."
     )
     actions = instrument.add_subparsers(dest="action", required=True)
-    actions.add_parser("pending", help="Show unmapped GnuCash securities.")
+    classification_cli.register(actions, ("asset-class", "instrument-type"), day)
+    account = commands.add_parser("account", help="Manage account classifications.")
+    account_actions = account.add_subparsers(dest="action", required=True)
+    classification_cli.register(
+        account_actions, ("asset-class", "instrument-type", "purpose"), day
+    )
+    account_actions.add_parser("list", help="List synced account paths.")
+    actions.add_parser("pending", help="List securities missing a provider mapping.")
     actions.add_parser("list", help="List configured and pending instruments.")
     config = actions.add_parser(
         "config", help="Map a GnuCash listing or GUID to a provider symbol."
@@ -70,6 +77,11 @@ def register(commands) -> None:
     price.add_argument("--date", type=day, default=date.today())
 
 
+def pending_mappings(db) -> str:
+    rows = [[label, guid, name or ""] for guid, label, name in market.pending(db)]
+    return table(["Pending security", "GUID", "Name"], rows)
+
+
 def run(args, directory: Path) -> int:
     write = args.action in {"config", "fx-config", "update", "backfill"}
     with market.connection(directory, write=write) as db:
@@ -88,56 +100,54 @@ def run(args, directory: Path) -> int:
                     watch=getattr(args, "watch", False),
                 )
             print(f"Configured {args.selector} (ID {ident}) with {args.source}.")
-        elif args.action in {"pending", "list", "status"}:
-            if args.action != "pending":
-                configured = []
-                for row in market.settings(db):
-                    storage, _ = market.storage(row)
-                    first, last = db.execute(
-                        f"SELECT MIN(observed_on), MAX(observed_on) FROM {storage} WHERE instrument_id=?",
-                        (row["instrument_id"],),
-                    ).fetchone()
-                    state = (
-                        "archived"
-                        if not row["active"]
-                        else "on"
-                        if row["auto_update"]
-                        else "off"
-                    )
-                    configured.append(
-                        [
-                            str(row["instrument_id"]),
-                            row["label"],
-                            row["source"],
-                            row["symbol"],
-                            row["currency"],
-                            state,
-                            first or "-",
-                            last or "-",
-                        ]
-                    )
-                print(
-                    table(
-                        [
-                            "ID",
-                            "Instrument",
-                            "Provider",
-                            "Symbol",
-                            "Currency",
-                            "Updates",
-                            "First",
-                            "Last",
-                        ],
-                        configured,
-                        numeric=(0,),
-                    )
+        elif args.action in {"list", "status"}:
+            configured = []
+            for row in market.settings(db):
+                storage, _ = market.storage(row)
+                first, last = db.execute(
+                    f"SELECT MIN(observed_on), MAX(observed_on) FROM {storage} WHERE instrument_id=?",
+                    (row["instrument_id"],),
+                ).fetchone()
+                state = (
+                    "archived"
+                    if not row["active"]
+                    else "on"
+                    if row["auto_update"]
+                    else "off"
                 )
-                if sys.stdout.isatty():
-                    print()
-            pending = [
-                [label, guid, name or ""] for guid, label, name in market.pending(db)
-            ]
-            print(table(["Pending security", "GUID", "Name"], pending))
+                configured.append(
+                    [
+                        str(row["instrument_id"]),
+                        row["label"],
+                        row["source"],
+                        row["symbol"],
+                        row["currency"],
+                        state,
+                        first or "-",
+                        last or "-",
+                    ]
+                )
+            print(
+                table(
+                    [
+                        "ID",
+                        "Instrument",
+                        "Provider",
+                        "Symbol",
+                        "Currency",
+                        "Updates",
+                        "First",
+                        "Last",
+                    ],
+                    configured,
+                    numeric=(0,),
+                )
+            )
+            if sys.stdout.isatty():
+                print()
+            print(pending_mappings(db))
+        elif args.action == "pending":
+            print(pending_mappings(db))
         elif args.action == "price":
             db.execute("BEGIN")
             rows = (
@@ -187,6 +197,7 @@ def run(args, directory: Path) -> int:
                 ]
             if not targets:
                 print("No active mappings enabled for updates.")
+            updated = []
             failed = False
             for row in targets:
                 try:
@@ -197,10 +208,15 @@ def run(args, directory: Path) -> int:
                         getattr(args, "start", None),
                         directory=directory,
                     )
-                    print(f"{row['label']}: {count} observations")
+                    if sys.stdout.isatty():
+                        updated.append([row["label"], str(count)])
+                    else:
+                        print(f"{row['label']}: {count} observations")
                 except (OSError, ValueError) as exc:
                     failed = True
                     print(f"fot: {row['label']}: {exc}", file=sys.stderr)
+            if updated:
+                print(table(["Instrument", "Observations"], updated, numeric=(1,)))
             return int(failed)
     return 0
 

@@ -1,0 +1,9 @@
+{% extends "classify_base.html" %}{% block content %}
+<h1>Review changes</h1><p>{{ pairs|length }} selected · Effective {{ state.date }}</p>
+<div class="scroll"><table><thead><tr><th>{{ state.group|capitalize }}</th><th>Field</th><th>Current effective value</th><th>Requested edit</th><th>After saving</th></tr></thead><tbody>
+{% for a,b in pairs %}{% for f in fields %}{% set i=loop.index0 %}{% if f in changes %}<tr><th scope="row">{{ a.label }}</th><td>{{ names[f] }}</td><td>{{ a.values[i]|display_value(f) or 'Unclassified' }}{% if a.sources and a.sources[i] and a.values[i] %}<small class="classification-source">{{ a.sources[i] }}</small>{% endif %}</td><td>{{ changes[f]|display_value(f) if changes[f] is not none else 'Clear assignment' }}</td><td>{{ b.values[i]|display_value(f) or 'Unclassified' }}{% if b.sources and b.sources[i] and b.values[i] %}<small class="classification-source">{{ b.sources[i] }}</small>{% endif %}</td></tr>{% endif %}{% endfor %}{% endfor %}</tbody></table></div>
+<form method="post" class="actions">{% for key,value in state.items() %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+<input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="preview" value="{{ signature }}">
+{% for a,b in pairs %}<input type="hidden" name="guid" value="{{ a.guid }}">{% endfor %}
+{% for f,v in changes.items() %}<input type="hidden" name="mode-{{ f }}" value="{{ 'set' if v is not none else 'clear' }}"><input type="hidden" name="value-{{ f }}" value="{{ v or '' }}">{% endfor %}
+<a href="{{ url_for('editor', **state) }}">Cancel</a><button class="primary" name="action" value="save">Save changes</button></form>{% endblock %}

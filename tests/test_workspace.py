@@ -24,7 +24,7 @@ def test_workspace_lifecycle(tmp_path, monkeypatch):
     assert config.read_text() == "# existing settings\n"
     with closing(sqlite3.connect("database.sqlite3")) as conn:
         assert conn.execute("select count(*) from _sqlite_migrations").fetchone() == (
-            5,
+            7,
         )
 
 
@@ -82,7 +82,7 @@ def test_upgrade_from_initial_schema(tmp_path, monkeypatch):
     query = "SELECT name, sql FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%' ORDER BY name"
     with closing(sqlite3.connect(fresh / "database.sqlite3")) as new_conn:
         expected = new_conn.execute(query).fetchall()
-    assert {"market_prices", "fx_rates", "instrument_settings"} <= {
+    assert {"market_prices", "fx_rates", "instrument_settings", "classifications"} <= {
         name for name, _ in expected
     }
     with closing(sqlite3.connect(old / "database.sqlite3")) as conn:
@@ -127,3 +127,28 @@ def test_expand_existing_snapshot(tmp_path, monkeypatch):
             "SELECT post_date, num, description FROM gnucash_transactions"
         ).fetchone() == ("2024-02-29", None, "Opening")
         conn.execute("UPDATE gnucash_transactions SET post_date=NULL")
+
+
+def test_upgrade_preserves_classification_history(tmp_path):
+    from sqlite_utils import Database
+
+    from fot.migrations import migrations
+
+    path = tmp_path / "database.sqlite3"
+    with closing(sqlite3.connect(path)) as conn:
+        migrations.apply(Database(conn), stop_before="007_account_overrides")
+        history = [
+            ("asset-class", "", "cad", "2024-01-01", "cash"),
+            ("asset-class", "", "cad", "2024-02-01", None),
+            ("purpose", "acct", "cad", "2024-01-01", "reserve"),
+        ]
+        conn.executemany("INSERT INTO classifications VALUES (?,?,?,?,?)", history)
+        conn.commit()
+        workspace.migrate(tmp_path)
+        workspace.migrate(tmp_path)
+        assert (
+            conn.execute(
+                "SELECT * FROM classifications ORDER BY dimension,effective_on"
+            ).fetchall()
+            == history
+        )

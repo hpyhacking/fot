@@ -21,6 +21,7 @@ class Balance:
     unit: str
     commodity_guid: str
     quantity: Fraction
+    placeholder: bool
 
 
 def _posting_day(value: str | None) -> date:
@@ -43,18 +44,12 @@ def balance(directory: Path, cutoff: date, account: str | None = None) -> list[B
         return account_balances(db, cutoff, account)
 
 
-def account_balances(
-    db: sqlite3.Connection, cutoff: date, account: str | None
-) -> list[Balance]:
-    if not db.execute(
-        "SELECT 1 FROM fot_sync_logs WHERE status='success' LIMIT 1"
-    ).fetchone():
-        raise ValueError("Run fot gnucash sync before requesting balances.")
+def account_hierarchy(db: sqlite3.Connection) -> tuple[dict, dict]:
     accounts = {
         row[0]: row[1:]
         for row in db.execute("""
         SELECT a.guid, a.parent_guid, a.name, a.account_type, a.commodity_guid,
-               c.namespace, c.mnemonic
+               c.namespace, c.mnemonic, a.placeholder
         FROM gnucash_accounts a LEFT JOIN gnucash_commodities c ON a.commodity_guid=c.guid
     """)
     }
@@ -67,7 +62,7 @@ def account_balances(
             if node in seen or node not in accounts:
                 raise ValueError("Invalid GnuCash account hierarchy.")
             seen.add(node)
-            parent, name, kind, _, namespace, _ = accounts[node]
+            parent, name, kind, _, namespace, _, _ = accounts[node]
             if namespace == "template" or (kind == "ROOT" and name == "Template Root"):
                 break
             if kind != "ROOT":
@@ -75,7 +70,17 @@ def account_balances(
             node = parent
         else:
             paths[guid] = tuple(reversed(parts))
+    return accounts, paths
 
+
+def account_balances(
+    db: sqlite3.Connection, cutoff: date, account: str | None
+) -> list[Balance]:
+    if not db.execute(
+        "SELECT 1 FROM fot_sync_logs WHERE status='success' LIMIT 1"
+    ).fetchone():
+        raise ValueError("Run fot gnucash sync before requesting balances.")
+    accounts, paths = account_hierarchy(db)
     scope = None
     if account is not None:
         matches = [
@@ -99,7 +104,7 @@ def account_balances(
             amounts[guid] += Fraction(num, denom)
     rows = []
     for guid in sorted(selected, key=paths.get):
-        _, _, kind, commodity, namespace, mnemonic = accounts[guid]
+        _, _, kind, commodity, namespace, mnemonic, placeholder = accounts[guid]
         if commodity is None:
             if guid in amounts:
                 raise ValueError(f"Missing commodity for {':'.join(paths[guid])}.")
@@ -110,7 +115,14 @@ def account_balances(
             else f"{namespace}:{mnemonic}"
         )
         rows.append(
-            Balance(":".join(paths[guid]), kind, unit, commodity, amounts[guid])
+            Balance(
+                ":".join(paths[guid]),
+                kind,
+                unit,
+                commodity,
+                amounts[guid],
+                bool(placeholder),
+            )
         )
     return rows
 
@@ -131,12 +143,18 @@ def format_balances(rows: list[Balance], cutoff: date) -> str:
     body = []
     totals = defaultdict(Fraction)
     for row in rows:
-        body.append([row.path, row.kind, row.unit, format_quantity(row.quantity)])
+        if not row.placeholder or row.quantity:
+            body.append([row.path, row.kind, row.unit, format_quantity(row.quantity)])
         group = "Assets" if row.kind in ASSETS else "Liabilities"
         totals[group, row.unit, row.commodity_guid] += row.quantity
     lines = [
-        f"Balances as of {cutoff}",
-        table(["Account", "Type", "Unit", "Balance"], body, numeric=(3,)),
+        table(
+            ["Account", "Type", "Unit", "Balance"],
+            body,
+            title=f"Balances as of {cutoff}",
+            numeric=(3,),
+            account_paths=True,
+        ),
     ]
     if rows:
         subtotals = [

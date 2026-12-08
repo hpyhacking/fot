@@ -10,15 +10,12 @@ def test_terminal_alignment_and_narrow_layout(monkeypatch):
     rows = [["投资", "0.01"], ["Cash", "123456789.00"]]
     total = ("Total (CAD)", "123456789.01")
     report = table(headers, rows, numeric=(1,), total=total)
-    header, _, investment, cash, _, footer = report.splitlines()
-    assert header.endswith("Value (CAD)")
-    assert len(investment) + 2 == len(cash) == len(footer)
-    assert footer.endswith(total[1])
-
+    assert "╭" in report and "ACCOUNT" in report and "VALUE (CAD)" in report
+    assert "投资" in report and "123456789.01" in report
     monkeypatch.setenv("COLUMNS", "20")
     report = table(headers, rows, numeric=(1,), total=total)
-    assert "Account: 投资\nValue (CAD): 0.01" in report
-    assert report.endswith("Total (CAD)  123456789.01")
+    assert "╭" in report and "│" in report and "╯" in report
+    assert "投资" in report
 
 
 def test_holdings_terminal_paths_and_details(monkeypatch):

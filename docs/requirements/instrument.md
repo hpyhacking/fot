@@ -43,7 +43,7 @@ Archived mappings retain history, queryable by their local ID.
 
 ## `fot instrument pending`
 
-Show discovered investment instruments that need price-source or provider-symbol configuration.
+List synced securities missing a provider mapping.
 
 ## Identity lifecycle
 

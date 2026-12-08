@@ -36,7 +36,7 @@ Do not treat proposed designs or unresolved questions as confirmed decisions.
 - Place application code in src/fot and create modules as needed.
 - Top-level commands handle initialization, database migration, configuration, status,
   and backup/restore.
-- Business command groups are gnucash, market, instrument, and portfolio.
+- Business command groups are gnucash, market, instrument, account, and report.
 - Share necessary code without adding forwarding-only layers.
 - Keep CLI handlers thin: parse inputs, call business functions,
   and present results.
@@ -74,6 +74,11 @@ Do not treat proposed designs or unresolved questions as confirmed decisions.
 - Provide --help.
 - Choose an established CLI parsing library based on actual command
   complexity and implementation simplicity. Do not write a custom parser.
+- Render all structured terminal results with Rich using the shared table
+  style in `src/fot/table.py`. Follow `fot report holdings-by-accounts` for
+  rounded borders, uppercase headers, left-aligned titles, right-aligned
+  numeric values and separated bold totals. Keep narrow results tabular.
+  Preserve machine-readable output when stdout is redirected.
 - Write results to stdout and errors or progress to stderr.
 - Return zero on success and nonzero on failure.
 - Display concise expected errors and retain tracebacks in debug mode.

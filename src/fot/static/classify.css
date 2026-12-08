@@ -1,0 +1,20 @@
+:root {font: 16px/1.5 system-ui,sans-serif; color:#1a302b; background:#f6f7f3}
+* {box-sizing:border-box} body {margin:0} header {background:#183d34;color:white;padding:1rem max(5vw,20px);display:flex;gap:2rem;align-items:center} header span {color:#c3d6ca}
+main {max-width:1200px;margin:auto;padding:2rem max(3vw,16px) 5rem} h1,h2 {font-family:Georgia,serif;font-weight:500} h1 {font-size:clamp(2.4rem,5vw,3.5rem);margin:.2em 0} h2 {margin:0}
+nav,.filters,.fields,.actions {display:flex;flex-wrap:wrap;gap:1rem;align-items:end} nav {border-bottom:1px solid #bfcac2;gap:2rem}
+a {color:#215841} nav a {padding:.6rem 0;text-decoration:none} [aria-current] {font-weight:700;border-bottom:3px solid}
+.filters,.actions {margin:1.5rem 0} label,fieldset {display:grid;gap:.3rem} label,legend,th {font-weight:600}
+input,select,button {font:inherit;border-radius:5px;border:1px solid #a9b8af;padding:.45rem .65rem;background:white;color:inherit}
+button {cursor:pointer} .primary {background:#19573f;color:white;border-color:#19573f} .scroll {overflow:auto;border:1px solid #ccd5cc;border-radius:7px;background:white}
+table {border-collapse:collapse;width:100%;text-align:left} th,td {padding:.65rem .85rem;border-bottom:1px solid #e1e6df} thead {background:#e8eee7} small {display:block;color:#54665b}
+section {margin-top:2rem} fieldset {border:0;padding:0;min-width:0;flex:1 1 180px} .fields {margin:1rem 0} .actions {align-items:center} [role=status] {color:#17553e;font-weight:600}
+.fields {align-items:start}
+.suggestions {margin-top:.5rem}
+.suggestions strong {font-size:.875rem}
+.suggestions ul {display:grid;gap:.65rem;list-style:none;margin:.5rem 0;padding:0}
+.suggestions button {padding:.1rem .55rem;color:#215841;background:#eef4ee;border-radius:1rem;font-size:.875rem}
+.suggestions button:hover,.suggestions button:focus-visible {background:#dceadd}
+.suggestions small {margin-top:.15rem}
+
+.account-code {font-variant-numeric:tabular-nums;color:#54665b}
+.classification-source {color:#707070;font-weight:400}

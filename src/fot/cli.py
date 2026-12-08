@@ -18,8 +18,8 @@ def main(argv: list[str] | None = None) -> int:
     actions = gnucash.add_subparsers(dest="action", required=True)
     actions.add_parser("open", help="Open GnuCash with the configured book on macOS.")
     actions.add_parser("sync", help="Import the configured GnuCash book.")
-    portfolio = commands.add_parser("portfolio", help="Portfolio reports.")
-    reports = portfolio.add_subparsers(dest="action", required=True)
+    report_group = commands.add_parser("report", help="Portfolio reports.")
+    reports = report_group.add_subparsers(dest="action", required=True)
     report = reports.add_parser("balance", help="Show native-unit account balances.")
     report.add_argument(
         "--date", metavar="YYYY-MM-DD", help="Inclusive posting date (default: today)."
@@ -29,8 +29,19 @@ def main(argv: list[str] | None = None) -> int:
     )
     from . import market_cli
 
+    classify = commands.add_parser(
+        "classify", help="Open the local classification editor in a browser."
+    )
+    classify.add_argument(
+        "--date",
+        type=market_cli.day,
+        default=date.today(),
+        help="Effective date (default: today).",
+    )
+
     holdings = reports.add_parser(
-        "holdings", help="Value holdings in the configured reporting currency."
+        "holdings-by-accounts",
+        help="Value holdings in the configured reporting currency.",
     )
     holdings.add_argument("--date", type=market_cli.day, default=date.today())
     holdings.add_argument("--account")
@@ -48,15 +59,38 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == "init":
             print(f"Initialized {initialize(args.name)}")
+        elif args.command == "classify":
+            from .web_classify import run
+
+            return run(Path.cwd(), args.date)
+        elif args.command == "account" and args.action == "list":
+            from .market import connection
+            from .portfolio import account_hierarchy
+            from .table import table
+
+            with connection(Path.cwd()) as db:
+                _, paths = account_hierarchy(db)
+            names = [":".join(path) for path in sorted(paths.values()) if path]
+            if sys.stdout.isatty():
+                print(
+                    table(["Account"], [[name] for name in names], account_paths=True)
+                )
+            else:
+                for name in names:
+                    print(name)
+        elif args.command in {"instrument", "account"} and args.action == "classify":
+            from .classification_cli import run
+
+            return run(args, Path.cwd())
         elif args.command in {"market", "instrument"}:
             return market_cli.run(args, Path.cwd())
-        elif args.command == "portfolio" and args.action == "holdings":
+        elif args.command == "report" and args.action == "holdings-by-accounts":
             print(
                 market_cli.holdings(
                     Path.cwd(), args.date, args.account, details=args.details
                 )
             )
-        elif args.command == "portfolio":
+        elif args.command == "report":
             from .portfolio import balance, format_balances
 
             cutoff = (
@@ -67,9 +101,20 @@ def main(argv: list[str] | None = None) -> int:
             print(format_balances(balance(Path.cwd(), cutoff, args.account), cutoff))
         elif args.command == "gnucash" and args.action == "sync":
             from .sync import sync
+            from .table import table
 
-            for table, count in sync(Path.cwd()).items():
-                print(f"{table}: {count}")
+            counts = sync(Path.cwd())
+            if sys.stdout.isatty():
+                print(
+                    table(
+                        ["Table", "Rows"],
+                        [[name, str(n)] for name, n in counts.items()],
+                        numeric=(1,),
+                    )
+                )
+            else:
+                for name, count in counts.items():
+                    print(f"{name}: {count}")
         elif args.command == "gnucash":
             book = open_gnucash(Path.cwd())
             print(

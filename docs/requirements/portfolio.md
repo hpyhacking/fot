@@ -1,4 +1,4 @@
-# `fot portfolio` Requirements
+# `fot report` Requirements
 
 ## Shared valuation rules
 
@@ -15,18 +15,22 @@ Reports use CAD as the base currency. The intended calculation is:
 - Valuation currency conversion must not change historical transaction costs or adjusted cost base (ACB).
 - Missing prices, FX rates, or holdings data must not be silently treated as zero or hidden inside a complete-looking total. Identify missing data and make incomplete totals clear.
 
-## `fot portfolio balance [--date DATE] [--account PATH]`
+## `fot report balance [--date DATE] [--account PATH]`
 
 Read the last successful accounting snapshot. Report asset and liability accounts
 in their own currencies or security units, through the specified posting date
 (inclusive, default today). Use exact split quantities with their ledger signs.
 Display each account's own balance, including zero balances for accounts with a
-unit. Subtotal assets and liabilities separately by commodity. Exclude trading,
+unit. Hide a placeholder row only when its own balance on the report date is zero.
+Evaluate descendants independently. Include nonzero placeholder balances in subtotals. In the terminal, display the top-level account
+and remaining path under one ACCOUNT heading, as in the holdings report.
+Export the two path components as separate fields.
+Subtotal assets and liabilities separately by commodity. Exclude trading,
 income, expense, equity and template accounts. An optional full, colon-separated
 account path restricts the report to that account and its descendants.
 This reconciliation report does not require prices or exchange rates.
 
-## `fot portfolio holdings [--date DATE] [--account PATH] [--details]`
+## `fot report holdings-by-accounts [--date DATE] [--account PATH] [--details]`
 
 Read nonzero native-unit balances and local closing prices through the cutoff
 in the same SQLite snapshot. Report the security quantity, observation date
@@ -47,11 +51,11 @@ Sum the unrounded reporting-currency values for the selected date and account
 scope, then round the total for display. If any holding lacks a valuation,
 show INCOMPLETE and the number of missing valuations in the total line.
 
-## `fot portfolio allocation`
+## `fot report allocation`
 
 Show asset allocation calculated from holdings and valuation data. Do not store allocation redundantly.
 
-## `fot portfolio performance`
+## `fot report performance`
 
 Provide investment return analysis. Intended measures include:
 

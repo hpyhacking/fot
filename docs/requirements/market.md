@@ -52,7 +52,7 @@ fot market price
 fot market price "TSX:RY"
 fot market price USD/CAD --date 2024-03-31
 fot market backfill "TSX:RY" --from 2024-01-01 --to 2024-03-31
-fot portfolio holdings
+fot report holdings-by-accounts
 ```
 
 Use `fot market update SELECTOR` for one mapping. Bulk update skips archived
