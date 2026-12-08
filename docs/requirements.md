@@ -24,13 +24,22 @@ Run `fot migrate` inside that directory to upgrade the existing FOT database.
 Both commands apply the migrations shipped with FOT through sqlite-utils.
 The migrations identify the database and create the GnuCash snapshot and sync history tables. Repeating an upgrade skips migrations already applied.
 
+Run `fot backup [--output-dir DIR]` to create one compressed ZIP containing
+`config.toml` and verified SQLite snapshots of both `database.sqlite3` and the
+configured GnuCash book. Workspace books retain their relative path. External
+books are stored as `gnucash/<filename>`; the archived configuration is preserved
+byte for byte. A missing book fails the backup. Only publish the archive after
+verification, printing its path. Each run reads `[backup] directory` from `config.toml`.
+It defaults to `"."` (the workspace), including in older configurations. Relative
+paths resolve against the workspace. Use `--output-dir` for a one-time override.
+
 The remaining top-level commands have not yet been specified in detail.
 
 | Command | Intended responsibility |
 |---|---|
 | `fot config` | Application configuration |
 | `fot status` | Application status |
-| `fot backup` / `fot restore` | Backup and restore |
+| `fot restore` | Restore a workspace backup |
 
 When defining destructive restore behavior, follow the CLI safety conventions in `AGENTS.md`, including confirmation for overwrite and explicit `--yes` support for scripted use.
 

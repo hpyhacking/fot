@@ -152,3 +152,79 @@ def test_upgrade_preserves_classification_history(tmp_path):
             ).fetchall()
             == history
         )
+
+
+@pytest.mark.parametrize("external", [False, True])
+def test_workspace_backup(tmp_path, monkeypatch, capsys, external):
+    from pathlib import Path
+    from zipfile import ZIP_DEFLATED, ZipFile
+
+    monkeypatch.chdir(tmp_path)
+    directory = workspace.initialize("family")
+    monkeypatch.chdir(directory)
+    config = directory / "config.toml"
+    book = tmp_path / "database.sqlite3" if external else directory / "book.gnucash"
+    assert tomllib.loads(config.read_text())["backup"]["directory"] == "."
+    if external:
+        config.write_text(
+            config.read_text()
+            .replace("book.gnucash", str(book))
+            .replace('directory = "."', 'directory = "archive copies"')
+        )
+    else:
+        config.write_text(config.read_text().replace('[backup]\ndirectory = "."\n', ""))
+
+    contents = config.read_bytes() + b"# preserve formatting\r\n"
+    config.write_bytes(contents)
+    member = "gnucash/database.sqlite3" if external else "book.gnucash"
+    with (
+        closing(sqlite3.connect(book)) as source,
+        closing(sqlite3.connect("database.sqlite3")) as db,
+    ):
+        source.executescript("""
+            PRAGMA journal_mode=WAL;
+            CREATE TABLE books(root_account_guid);
+            CREATE TABLE accounts(guid, account_type);
+            INSERT INTO books VALUES ('r');
+            INSERT INTO accounts VALUES ('r','ROOT');
+            CREATE TABLE extra(value);
+            INSERT INTO extra VALUES (1);
+        """)
+        db.executescript(
+            "PRAGMA journal_mode=WAL; CREATE TABLE ledger(value); INSERT INTO ledger VALUES (1);"
+        )
+        source.execute("INSERT INTO extra VALUES (2)")
+        db.execute("INSERT INTO ledger VALUES (2)")
+        assert main(["backup"]) == 0
+        first = Path(capsys.readouterr().out.strip())
+        db.commit()
+        source.commit()
+        assert main(["backup", "--output-dir", str(tmp_path / "external drive")]) == 0
+        second = Path(capsys.readouterr().out.strip())
+    assert first.parent == (directory / "archive copies" if external else directory)
+    assert second.parent == tmp_path / "external drive"
+    for archive, count in ((first, 1), (second, 2)):
+        assert archive.suffix == ".zip"
+        extracted = tmp_path / f"extracted-{count}"
+        with ZipFile(archive) as zipped:
+            assert sorted(zipped.namelist()) == sorted(
+                ["config.toml", "database.sqlite3", member]
+            )
+            assert all(
+                entry.compress_type == ZIP_DEFLATED for entry in zipped.infolist()
+            )
+            assert zipped.read("config.toml") == contents
+            zipped.extractall(extracted)
+        for filename, table in (("database.sqlite3", "ledger"), (member, "extra")):
+            uri = (extracted / filename).as_uri() + "?mode=ro&immutable=1"
+            with closing(sqlite3.connect(uri, uri=True)) as snapshot:
+                assert snapshot.execute(f"SELECT COUNT(*) FROM {table}").fetchone() == (
+                    count,
+                )
+    with closing(sqlite3.connect(book)) as source, source:
+        source.execute("DELETE FROM books")
+    assert main(["backup"]) == 1
+    book.unlink()
+    assert main(["backup"]) == 1
+    assert list(first.parent.glob("*.zip")) == [first]
+    assert not list(first.parent.glob(".backup-*"))

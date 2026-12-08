@@ -6,6 +6,8 @@ On macOS, open the book specified by `[gnucash] book` in the current directory's
 `config.toml`. Resolve relative paths against that directory. Report an error if
 the configured book is missing. Without a configured book, launch the application.
 
+Use the workspace command `fot backup` to include the configured SQLite book in a ZIP backup.
+
 ## `fot gnucash sync`
 
 Synchronize a full snapshot from GnuCash. Do not build a complex incremental accounting sync.

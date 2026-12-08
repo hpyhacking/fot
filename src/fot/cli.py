@@ -43,6 +43,16 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser(
         "migrate", help="Upgrade database.sqlite3 in the current directory."
     )
+    workspace_backup = commands.add_parser(
+        "backup",
+        help="Create a ZIP backup of the FOT database, configuration and GnuCash book.",
+    )
+    workspace_backup.add_argument(
+        "--output-dir",
+        type=Path,
+        metavar="DIR",
+        help="Override backup.directory in config.toml (default: current workspace).",
+    )
     gnucash = commands.add_parser("gnucash", help="Work with GnuCash.")
     actions = gnucash.add_subparsers(dest="action", required=True)
     actions.add_parser("open", help="Open GnuCash with the configured book on macOS.")
@@ -127,6 +137,10 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == "init":
             print(f"Initialized {initialize(args.name)}")
+        elif args.command == "backup":
+            from .backup import backup_workspace
+
+            print(backup_workspace(Path.cwd(), args.output_dir))
         elif args.command == "classify":
             from .web_classify import run
 
