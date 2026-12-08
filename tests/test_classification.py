@@ -98,9 +98,7 @@ def test_list_accounts(workspace, capsys, monkeypatch):
     monkeypatch.setenv("NO_COLOR", "1")
     assert main(["account", "list"]) == 0
     result = capsys.readouterr().out
-    assert [
-        line.strip("│ ").split() for line in result.splitlines() if line.startswith("│")
-    ] == [
+    assert [line.split() for line in result.splitlines() if line.strip(" ─")] == [
         ["ACCOUNT"],
         ["Assets", "—"],
         ["Assets", "Broker"],
@@ -200,7 +198,7 @@ def test_web_classification_preview_and_save(workspace, capsys):
                 b'<small class="classification-source">CURRENCY:CAD</small>'
                 in listing.data
             )
-        assert b'<option value="real_estate">Real estate</option>' in listing.data
+        assert b'<option value="real_estate">Real Estate</option>' in listing.data
         assert b"Preview changes" in listing.data
         assert b'data-field="instrument-type" data-value="gic"' in listing.data
         assert b"A guaranteed investment certificate" in listing.data
@@ -210,7 +208,7 @@ def test_web_classification_preview_and_save(workspace, capsys):
         form = Inputs(listing).fields
         if group == "accounts":
             assert (
-                b'<option value="pending_investment">Pending investment</option>'
+                b'<option value="pending_investment">Pending Investment</option>'
                 in listing.data
             )
             form.update({"mode-purpose": "set", "value-purpose": "pending_investment"})
@@ -246,7 +244,7 @@ def test_web_classification_preview_and_save(workspace, capsys):
                 in preview.data
             )
             assert b"Set on this account" in preview.data
-            assert b">Pending investment<" in preview.data
+            assert b">Pending Investment<" in preview.data
             assert b">pending_investment<" not in preview.data
         save = Inputs(preview).fields
         save["action"] = "save"
@@ -283,9 +281,9 @@ def test_web_classification_preview_and_save(workspace, capsys):
     output = capsys.readouterr().out
     assert "gic" in output and "pending_investment" in output
     saved_page = client.get(url, query_string={"group": "accounts", "scope": "all"})
-    assert b"<td>Pending investment</td>" in saved_page.data
+    assert b"<td>Pending Investment</td>" in saved_page.data
     assert (
-        b'Pending investment<small class="classification-source">Assets:Broker</small>'
+        b'Pending Investment<small class="classification-source">Assets:Broker</small>'
         in saved_page.data
     )
     assert client.get("http://example.org/").status_code == 400

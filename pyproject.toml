@@ -5,6 +5,7 @@ description = "Personal portfolio management CLI"
 requires-python = ">=3.13"
 dependencies = [
     "flask>=3.1,<4",
+    "python-dateutil>=2.9,<5",
     "rich>=14.2,<16",
     "sqlite-utils>=4.2.2,<5",
     "waitress>=3,<4",

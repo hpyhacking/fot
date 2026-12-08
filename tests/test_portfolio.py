@@ -53,4 +53,4 @@ def test_native_balances_and_scope(tmp_path, monkeypatch, capsys):
     terminal = capsys.readouterr().out
     assert terminal.count("ACCOUNT") == 1
     stock = next(line for line in terminal.splitlines() if "RBC:Stock" in line)
-    assert stock.split("│")[1].split() == ["Assets", "RBC:Stock"]
+    assert stock.split()[:2] == ["Assets", "RBC:Stock"]

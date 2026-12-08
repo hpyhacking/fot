@@ -13,8 +13,8 @@ def result_table(title: str | None = None) -> tuple[Console, Table]:
     return console, Table(
         title=title,
         title_justify="left",
-        box=box.ROUNDED,
-        padding=(0, int(console.width >= 100)),
+        box=box.HORIZONTALS,
+        padding=(0, 1),
     )
 
 
@@ -51,7 +51,7 @@ def table(
     title: str | None = None,
     account_paths: bool = False,
     numeric: tuple[int, ...] = (),
-    total: tuple[str, str] | None = None,
+    total: Sequence[str] | None = None,
 ) -> str:
     if not sys.stdout.isatty():
         if account_paths:
@@ -86,5 +86,7 @@ def table(
             grid.add_row(*cells)
     if total:
         grid.add_section()
-        grid.add_row(total[0], *([""] * (len(headers) - 2)), total[1], style="bold")
+        grid.add_row(
+            *total[:-1], *([""] * (len(headers) - len(total))), total[-1], style="bold"
+        )
     return render_table(console, grid)

@@ -1,8 +1,15 @@
 # `fot report` Requirements
 
+## `fot report`
+
+List registered reports by number. In an interactive terminal, accept a number,
+clear the screen and terminal scrollback where supported, and run the selected report with its usual defaults. Enter
+`q` to exit. With redirected input or output, print the list and exit.
+Run a named report directly to specify dates, scopes or other options.
+
 ## Shared valuation rules
 
-Reports use CAD as the base currency. The intended calculation is:
+Reports use the configured reporting currency (CAD by default). The intended calculation is:
 
 `CAD market value = quantity × market price × FX rate`
 
@@ -51,9 +58,82 @@ Sum the unrounded reporting-currency values for the selected date and account
 scope, then round the total for display. If any holding lacks a valuation,
 show INCOMPLETE and the number of missing valuations in the total line.
 
-## `fot report allocation`
+## `fot report financial-asset-summary [--date YYYY-MM-DD]`
 
-Show asset allocation calculated from holdings and valuation data. Do not store allocation redundantly.
+Show household financial position, capital by purpose, investment deployment,
+asset classes, and data quality as of the inclusive valuation date (default today).
+Use the same exact valuations as holdings-by-accounts and the currency in
+`reporting.base_currency`. Cash and currency-denominated GICs use their booked
+balances. Securities use closing prices. Count each account's own postings once,
+including postings made directly to a parent. Liabilities are shown with the
+opposite of their ledger sign. Net financial assets equal assets less liabilities.
+
+Exclude personal-use property, cars, or other out-of-scope account subtrees by
+adding their full paths or GUIDs to the existing reporting section in config.toml:
+
+```toml
+[reporting]
+base_currency = "CAD"
+exclude_accounts = ["Assets:Personal property"]
+```
+
+The optional list applies to the financial summary, allocation and consolidated holdings reports. Use actual paths from
+`fot account list`. An unknown or ambiguous entry is an error. A real-estate
+fund remains a financial asset when its account is within scope.
+
+Resolve account overrides, asset defaults, and inherited investment purposes
+on the valuation date. Show all four purposes. Show nonzero asset classes
+and always retain Unclassified. Both breakdowns use total financial assets as
+their denominator. Distribute rounding differences across groups so displayed
+amounts reconcile to the total. Investable assets combine investment and
+pending investment. Both deployment ratios use this pool; a zero denominator
+displays N/A.
+
+Data quality counts nonzero account positions. Missing prices or required
+exchange rates make affected amounts incomplete and dependent weights unavailable.
+Classification gaps still contribute to the totals. An older available quote
+is used and flagged stale if a more recent trading session was expected by the
+valuation date (end of day). Crypto trades daily. TSX, TSXV and US listings use
+regular exchange holidays; other venues use weekdays. Exceptional exchange
+closures are outside these calendars. Last Synced At describes the imported
+snapshot, including when reporting on a historical date. Dates use YYYY-MM-DD.
+Generation and sync timestamps use local time with seconds and a UTC offset.
+
+## `fot report allocation [--scope all|investable|invested] [--date YYYY-MM-DD]`
+
+Show asset class, market value in the reporting currency, and weight across accounts.
+The default scope includes all financial assets. Investable includes investment
+and pending investment. Invested includes investment only. Calculate percentages
+against the selected scope, showing N/A for zero or incomplete denominators.
+The Allocation by Purpose cross-tab always includes all financial assets and totals
+each class and purpose. Use the same snapshot, account exclusions, effective
+classifications and rounded all-asset breakdowns as Financial Asset Summary.
+Exclude liabilities. Mark the report incomplete if any included asset in the
+cross-tab lacks a valuation. Complete portions can still show their own totals.
+
+## `fot report consolidated-holdings [--date YYYY-MM-DD] [--scope all|investable|invested] [--details]`
+
+Use the same asset scope, effective classifications and report-currency valuations
+as allocation. Within each asset class, combine quantities by GnuCash commodity
+GUID. For currency-denominated GICs and bonds, use the account GUID as the contract
+identifier (one contract per account). Show recorded instrument types, native
+closing price and date, report-currency value, and weight in the selected scope.
+Ledger-valued cash and deposits have no market quote date. Hide net-zero quantities.
+Sort holdings within each class by descending value, with unavailable valuations
+last. Show class subtotals and the overall total. With `--details`, show the source
+accounts, quantities and values for each consolidated holding.
+
+## `fot report investment-purpose [--date YYYY-MM-DD] [--details]`
+
+Use all in-scope financial assets and the configured reporting currency. Show
+all four investment purposes with their value and weight relative to all assets,
+using the effective purpose on the valuation date. Unassigned assets count as
+Unallocated. Within each purpose, consolidate by asset class and holding identity
+using the consolidated holdings rules. Order holdings by descending value and
+show their weights relative to the purpose subtotal. The optional account details
+show only the contributing accounts for that purpose. Missing valuations mark the
+affected totals incomplete. A zero or incomplete denominator yields N/A.
+Pending Investment describes allocation intent and carries no liquidity assumption.
 
 ## `fot report performance`
 
@@ -69,5 +149,5 @@ The cash-flow classification and return calculation conventions remain unresolve
 
 ## Unresolved valuation decisions
 
-- Valuation rules for GICs and structured notes remain to be defined.
+- Valuation rules for structured notes remain to be defined.
 - Verify market-data and FX source coverage before presenting a complete portfolio total.

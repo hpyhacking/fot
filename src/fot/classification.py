@@ -13,10 +13,10 @@ class ClassificationOption:
 
 INVESTMENT_PURPOSES = {
     "reserve": ClassificationOption(
-        "Spending reserve", "Funds set aside for non-investment spending."
+        "Spending Reserve", "Funds set aside for non-investment spending."
     ),
     "pending_investment": ClassificationOption(
-        "Pending investment",
+        "Pending Investment",
         "Funds awaiting completion of their investment allocation.",
     ),
     "investment": ClassificationOption(
@@ -60,13 +60,13 @@ INSTRUMENT_TYPES = {
 ASSET_CLASSES = {
     "cash": ClassificationOption("Cash", "Cash balances and cash equivalents."),
     "fixed_income": ClassificationOption(
-        "Fixed income", "Exposure to bonds, GICs and other fixed-income investments."
+        "Fixed Income", "Exposure to bonds, GICs and other fixed-income investments."
     ),
     "equity": ClassificationOption(
         "Equity", "Exposure to stocks, directly or through funds such as XEQT."
     ),
     "real_estate": ClassificationOption(
-        "Real estate", "Exposure to real estate, directly or through a fund."
+        "Real Estate", "Exposure to real estate, directly or through a fund."
     ),
     "commodities": ClassificationOption(
         "Commodities", "Exposure to physical commodities such as gold or oil."
@@ -75,7 +75,7 @@ ASSET_CLASSES = {
         "Crypto", "Exposure to cryptoassets such as Bitcoin or Ethereum."
     ),
     "multi_asset": ClassificationOption(
-        "Multi-asset", "A mix of asset classes, such as XBAL's stocks and bonds."
+        "Multi-Asset", "A mix of asset classes, such as XBAL's stocks and bonds."
     ),
     "other": ClassificationOption(
         "Other", "A known asset class outside the listed categories."

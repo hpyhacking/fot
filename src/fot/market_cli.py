@@ -1,15 +1,15 @@
 import argparse
 import sys
-import tomllib
 from datetime import date
 from fractions import Fraction
 from pathlib import Path
 
 from . import classification_cli, market
 from .holdings_view import HoldingRow, render_holdings
-from .portfolio import account_balances, format_quantity
+from .portfolio import format_quantity
 from .providers import PROVIDERS
 from .table import table
+from .valuation import currency_places, reporting_currency, valuations
 
 
 def day(text: str) -> date:
@@ -224,97 +224,55 @@ def run(args, directory: Path) -> int:
 def holdings(
     directory: Path, cutoff: date, account: str | None, *, details: bool = False
 ) -> str:
-    with (directory / "config.toml").open("rb") as file:
-        reporting = tomllib.load(file).get("reporting")
-    base = reporting.get("base_currency") if isinstance(reporting, dict) else None
-    if not isinstance(base, str) or not (
-        len(base) == 3 and base.isascii() and base.isalpha() and base.isupper()
-    ):
-        raise ValueError(
-            "Set reporting.base_currency to a three-letter uppercase currency code."
-        )
+    base = reporting_currency(directory)
     rows = []
     with market.connection(directory) as db:
         db.execute("BEGIN")
-        settings = market.settings(db)
-        mappings = {r["commodity_guid"]: r for r in settings if r["commodity_guid"]}
-        fx = {r["selector"]: r for r in settings if r["kind"] == "fx"}
-        currencies = db.execute(
-            "SELECT guid, mnemonic, fraction FROM gnucash_commodities "
-            "WHERE namespace IN ('CURRENCY','ISO4217')"
-        ).fetchall()
-        currency_guids = {row["guid"] for row in currencies}
-        places = {
-            row["mnemonic"]: len(str(row["fraction"])) - 1
-            for row in currencies
-            if str(row["fraction"]).rstrip("0") == "1"
-        }
+        places = currency_places(db)
         total = Fraction(0)
         missing = 0
         grouping = "," if sys.stdout.isatty() else ""
         base_format = f"{grouping}.{places.get(base, 2)}f"
-        for holding in account_balances(db, cutoff, account):
-            if not holding.quantity:
-                continue
-            qty = format_quantity(holding.quantity)
-            if holding.commodity_guid in currency_guids:
-                close, price_date, currency = "-", "-", holding.unit
-                value = holding.quantity
+        for item in valuations(db, cutoff, base, account):
+            holding = item.balance
+            currency = item.currency or "-"
+            close = (
+                item.price["value"]
+                if item.price
+                else ("MISSING" if item.native is None else "-")
+            )
+            native = (
+                "-"
+                if item.native is None
+                else format(item.native, f"{grouping}.{places.get(currency, 2)}f")
+            )
+            if item.converted is None:
+                missing += 1
+                value = "MISSING"
             else:
-                mapping = mappings.get(holding.commodity_guid)
-                obs = market.lookup(db, mapping, cutoff) if mapping else None
-                if obs is None:
-                    missing += 1
-                    currency = mapping["currency"] if mapping else "-"
-                    rows.append(
-                        HoldingRow(
-                            holding.path,
-                            qty,
-                            holding.unit,
-                            "MISSING",
-                            "-",
-                            "-",
-                            currency,
-                            "-",
-                            "-",
-                            "MISSING",
-                        )
-                    )
-                    continue
-                close, price_date, currency = (
-                    obs["value"],
-                    obs["observed_on"],
-                    obs["currency"],
+                total += item.converted
+                value = format(item.converted, base_format)
+            rate = "-"
+            if item.native is not None:
+                rate = (
+                    item.fx["value"]
+                    if item.fx
+                    else ("MISSING" if item.missing_fx else "1")
                 )
-                value = holding.quantity * Fraction(close)
-            native = format(value, f"{grouping}.{places.get(currency, 2)}f")
-            if currency == base:
-                total += value
-                conversion = ["1", "-", native]
-            else:
-                pair = fx.get(f"{currency}/{base}")
-                rate = market.lookup(db, pair, cutoff) if pair else None
-                if rate:
-                    converted = value * Fraction(rate["value"])
-                    total += converted
-                    conversion = [
-                        rate["value"],
-                        rate["observed_on"],
-                        format(converted, base_format),
-                    ]
-                else:
-                    missing += 1
-                    conversion = ["MISSING", "-", "MISSING"]
             rows.append(
                 HoldingRow(
                     holding.path,
-                    qty,
+                    format_quantity(holding.quantity),
                     holding.unit,
                     close,
-                    price_date,
+                    item.price["observed_on"] if item.price else "-",
                     native,
                     currency,
-                    *conversion,
+                    rate,
+                    item.fx["observed_on"]
+                    if item.fx and item.native is not None
+                    else "-",
+                    value,
                 )
             )
     result = (

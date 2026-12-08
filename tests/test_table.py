@@ -1,5 +1,7 @@
 import sys
 
+from rich.cells import cell_len
+
 from fot.table import table
 
 
@@ -10,11 +12,11 @@ def test_terminal_alignment_and_narrow_layout(monkeypatch):
     rows = [["投资", "0.01"], ["Cash", "123456789.00"]]
     total = ("Total (CAD)", "123456789.01")
     report = table(headers, rows, numeric=(1,), total=total)
-    assert "╭" in report and "ACCOUNT" in report and "VALUE (CAD)" in report
+    assert "──" in report and "ACCOUNT" in report and "VALUE (CAD)" in report
     assert "投资" in report and "123456789.01" in report
     monkeypatch.setenv("COLUMNS", "20")
     report = table(headers, rows, numeric=(1,), total=total)
-    assert "╭" in report and "│" in report and "╯" in report
+    assert "──" in report and "│" not in report and "╭" not in report
     assert "投资" in report
 
 
@@ -42,16 +44,11 @@ def test_holdings_terminal_paths_and_details(monkeypatch):
         HoldingRow("Cash", "10", "CAD", "-", "-", "10.00", "CAD", "1", "-", "10.00"),
     ]
     report = render_holdings(rows, "CAD", date(2026, 12, 7), "1476.67", False)
-    assert "│" in report and "投资" in report and "Broker:BTC" in report
+    assert "──" in report and "投资" in report and "Broker:BTC" in report
     assert "—" in report and "0 .01234567" in report and "1476.67" in report
-    quantities = [
-        line.split("│")[3]
-        for line in report.splitlines()
-        if "Broker:BTC" in line or "Cash" in line
-    ]
-    assert len(quantities) == 2
-    assert quantities[0].index("0") == quantities[1].index("10") + 1
-    assert quantities[1].rstrip().endswith("10")
+    btc = next(line for line in report.splitlines() if "Broker:BTC" in line)
+    cash = next(line for line in report.splitlines() if "Cash" in line)
+    assert cell_len(btc.split("0 .01234567")[0]) == cell_len(cash.split("10")[0]) + 1
     assert "Valuation details" not in report
     detailed = render_holdings(rows, "CAD", date(2026, 12, 7), "1476.67", True)
     assert detailed.count("ACCOUNT") == 2

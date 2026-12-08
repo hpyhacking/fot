@@ -5,6 +5,35 @@ from datetime import date
 from pathlib import Path
 
 
+def choose_report(names: list[str]) -> str | None:
+    from .table import table
+
+    choices = {str(number): name for number, name in enumerate(names, start=1)}
+    print(
+        table(
+            ["No.", "Report"],
+            list(choices.items()),
+            title="Available Reports",
+            numeric=(0,),
+        )
+    )
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        return None
+    while True:
+        try:
+            choice = input("Report number (q to quit): ").strip()
+        except (EOFError, KeyboardInterrupt):
+            print()
+            return None
+        if choice.lower() == "q":
+            return None
+        if choice in choices:
+            # Erase the viewport and saved lines, then return the cursor home.
+            print("\x1b[2J\x1b[3J\x1b[H", end="", flush=True)
+            return choices[choice]
+        print(f"Enter a number from 1 to {len(names)}, or q.")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="fot")
     parser.add_argument("--debug", action="store_true", help="Show error tracebacks.")
@@ -19,7 +48,7 @@ def main(argv: list[str] | None = None) -> int:
     actions.add_parser("open", help="Open GnuCash with the configured book on macOS.")
     actions.add_parser("sync", help="Import the configured GnuCash book.")
     report_group = commands.add_parser("report", help="Portfolio reports.")
-    reports = report_group.add_subparsers(dest="action", required=True)
+    reports = report_group.add_subparsers(dest="action")
     report = reports.add_parser("balance", help="Show native-unit account balances.")
     report.add_argument(
         "--date", metavar="YYYY-MM-DD", help="Inclusive posting date (default: today)."
@@ -39,6 +68,38 @@ def main(argv: list[str] | None = None) -> int:
         help="Effective date (default: today).",
     )
 
+    summary = reports.add_parser(
+        "financial-asset-summary",
+        help="Summarize household financial assets and liabilities.",
+    )
+    summary.add_argument("--date", type=market_cli.day, default=date.today())
+    from .financial_summary import SCOPES
+
+    allocation = reports.add_parser(
+        "allocation", help="Show asset allocation by class and investment purpose."
+    )
+    allocation.add_argument("--scope", choices=SCOPES, default="all")
+    allocation.add_argument("--date", type=market_cli.day, default=date.today())
+    purpose = reports.add_parser(
+        "investment-purpose",
+        help="Show asset values and consolidated holdings by investment purpose.",
+    )
+    purpose.add_argument("--date", type=market_cli.day, default=date.today())
+    purpose.add_argument(
+        "--details",
+        action="store_true",
+        help="Show the accounts contributing to each holding.",
+    )
+    consolidated = reports.add_parser(
+        "consolidated-holdings", help="Combine holdings by asset class and instrument."
+    )
+    consolidated.add_argument("--date", type=market_cli.day, default=date.today())
+    consolidated.add_argument("--scope", choices=SCOPES, default="all")
+    consolidated.add_argument(
+        "--details",
+        action="store_true",
+        help="Show the accounts contributing to each holding.",
+    )
     holdings = reports.add_parser(
         "holdings-by-accounts",
         help="Value holdings in the configured reporting currency.",
@@ -52,6 +113,13 @@ def main(argv: list[str] | None = None) -> int:
     )
     market_cli.register(commands)
     args = parser.parse_args(argv)
+
+    if args.command == "report" and args.action is None:
+        name = choose_report(list(reports.choices))
+        if name is None:
+            return 0
+        args.action = name
+        args = reports.choices[name].parse_args([], namespace=args)
 
     from .gnucash import open_gnucash
     from .workspace import initialize, migrate
@@ -84,6 +152,22 @@ def main(argv: list[str] | None = None) -> int:
             return run(args, Path.cwd())
         elif args.command in {"market", "instrument"}:
             return market_cli.run(args, Path.cwd())
+        elif args.command == "report" and args.action == "investment-purpose":
+            from .purpose_report import investment_purpose_report
+
+            print(investment_purpose_report(Path.cwd(), args.date, args.details))
+        elif args.command == "report" and args.action == "consolidated-holdings":
+            from .consolidated import consolidated_report
+
+            print(consolidated_report(Path.cwd(), args.date, args.scope, args.details))
+        elif args.command == "report" and args.action == "allocation":
+            from .allocation import allocation_report
+
+            print(allocation_report(Path.cwd(), args.date, args.scope))
+        elif args.command == "report" and args.action == "financial-asset-summary":
+            from .financial_summary import financial_summary
+
+            print(financial_summary(Path.cwd(), args.date))
         elif args.command == "report" and args.action == "holdings-by-accounts":
             print(
                 market_cli.holdings(

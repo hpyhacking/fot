@@ -16,6 +16,7 @@ LIABILITIES = {"LIABILITY", "CREDIT", "PAYABLE"}
 
 @dataclass(frozen=True)
 class Balance:
+    guid: str
     path: str
     kind: str
     unit: str
@@ -116,6 +117,7 @@ def account_balances(
         )
         rows.append(
             Balance(
+                guid,
                 ":".join(paths[guid]),
                 kind,
                 unit,

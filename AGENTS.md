@@ -76,7 +76,7 @@ Do not treat proposed designs or unresolved questions as confirmed decisions.
   complexity and implementation simplicity. Do not write a custom parser.
 - Render all structured terminal results with Rich using the shared table
   style in `src/fot/table.py`. Follow `fot report holdings-by-accounts` for
-  rounded borders, uppercase headers, left-aligned titles, right-aligned
+  horizontal rules (Rich box.HORIZONTALS), uppercase headers, left-aligned titles, right-aligned
   numeric values and separated bold totals. Keep narrow results tabular.
   Preserve machine-readable output when stdout is redirected.
 - Write results to stdout and errors or progress to stderr.
