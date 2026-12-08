@@ -135,6 +135,22 @@ show only the contributing accounts for that purpose. Missing valuations mark th
 affected totals incomplete. A zero or incomplete denominator yields N/A.
 Pending Investment describes allocation intent and carries no liquidity assumption.
 
+## `fot report liquidity [--date YYYY-MM-DD] [--details]`
+
+Use the shared financial asset snapshot, reporting currency and exclusions.
+Show all six effective account liquidity types, with unset accounts in Unknown.
+Summary weights use total financial assets. Cross-tabulate liquidity by investment
+purpose with row and column totals. Deployable Capital breaks down pending
+investment only. Its potential upper bound is immediate + marketable + redeemable
+pending investment, before settlement, redemption, account restrictions, taxes,
+fees and outstanding obligations. Maturity does not change the liquidity assignment.
+
+Within each liquidity group show consolidated positions by descending value.
+Preserve asset class, instrument identity, purpose and maturity date when merging.
+Holding weights use the liquidity subtotal. Show contributing accounts with
+`--details`. Mark affected cells and aggregates incomplete for missing prices or
+FX; unknown or zero denominators yield N/A.
+
 ## `fot report performance`
 
 Provide investment return analysis. Intended measures include:

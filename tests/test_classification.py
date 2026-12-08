@@ -133,20 +133,29 @@ def test_account_asset_overrides(workspace, capsys):
         "--purpose",
         "reserve",
     )
-    assert row == ["Assets", "CURRENCY:CAD", "reserve", "Assets", "fixed_income", "gic"]
-    assert classify("account", "a", start)[-2:] == ["cash", "cash"]
+    assert row == [
+        "Assets",
+        "CURRENCY:CAD",
+        "reserve",
+        "Assets",
+        "fixed_income",
+        "gic",
+        "unknown",
+    ]
+    assert classify("account", "a", start)[-3:-1] == ["cash", "cash"]
     assert classify("account", "b", change)[2:] == [
         "reserve",
         "Assets",
         "cash",
         "cash",
+        "unknown",
     ]
     assert classify("instrument", "cad", change)[-2:] == ["cash", "cash"]
-    assert classify("account", "a", "2024-03-01", "--clear-instrument-type")[-2:] == [
+    assert classify("account", "a", "2024-03-01", "--clear-instrument-type")[-3:-1] == [
         "fixed_income",
         "cash",
     ]
-    assert classify("account", "a", change)[-2:] == ["fixed_income", "gic"]
+    assert classify("account", "a", change)[-3:-1] == ["fixed_income", "gic"]
 
 
 def test_web_classification_preview_and_save(workspace, capsys):
@@ -205,6 +214,7 @@ def test_web_classification_preview_and_save(workspace, capsys):
         assert (
             b'data-field="purpose" data-value="pending_investment"' in listing.data
         ) == (group == "accounts")
+        assert b'name="value-liquidity-type"' not in listing.data
         form = Inputs(listing).fields
         if group == "accounts":
             assert (
@@ -286,6 +296,33 @@ def test_web_classification_preview_and_save(workspace, capsys):
         b'Pending Investment<small class="classification-source">Assets:Broker</small>'
         in saved_page.data
     )
+    with closing(sqlite3.connect("database.sqlite3")) as db, db:
+        db.execute("UPDATE gnucash_accounts SET placeholder=1 WHERE guid='a'")
+        db.execute(
+            "INSERT INTO gnucash_accounts(guid,name,account_type,commodity_guid) VALUES ('l','Credit','CREDIT','cad')"
+        )
+    listing = client.get(url, query_string={"group": "liquidity"})
+    assert b'aria-label="Select Assets"' not in listing.data
+    assert b'aria-label="Select Credit"' not in listing.data
+    assert b'name="value-purpose"' not in listing.data
+    form = Inputs(listing).fields
+    form.update(
+        {
+            "guid": "b",
+            "mode-liquidity-type": "set",
+            "value-liquidity-type": "locked",
+            "action": "preview",
+        }
+    )
+    preview = client.post(url, data=form)
+    assert b">Unknown<" in preview.data and b">Locked<" in preview.data
+    save = Inputs(preview).fields
+    save["action"] = "save"
+    assert client.post(url, data=save).status_code == 303
+    locked = client.get(url, query_string={"group": "liquidity", "q": "locked"})
+    assert b'aria-label="Select Assets:Broker"' in locked.data
+    assert b'aria-label="Select Assets:Broker:Shares"' not in locked.data
+    assert b"<td>Locked</td>" in locked.data
     assert client.get("http://example.org/").status_code == 400
 
 
@@ -331,9 +368,9 @@ def test_web_flat_account_sort_filter_and_placeholders(workspace):
 def test_explicit_unclassified_instrument_type(workspace, capsys):
     assert main(["instrument", "classify", "cad", "--instrument-type", "cash"]) == 0
     assert main(["account", "classify", "a", "--instrument-type", "unclassified"]) == 0
-    assert capsys.readouterr().out.rstrip().endswith("\tunclassified")
+    assert capsys.readouterr().out.rstrip().endswith("\tunclassified\tunknown")
     assert main(["account", "classify", "a", "--clear-instrument-type"]) == 0
-    assert capsys.readouterr().out.rstrip().endswith("\tcash")
+    assert capsys.readouterr().out.rstrip().endswith("\tcash\tunknown")
     assert main(["instrument", "classify", "cad", "--instrument-type", "currency"]) == 1
 
 
@@ -347,9 +384,9 @@ def test_asset_class_history_and_fixed_values(workspace, capsys):
     assert main(["instrument", "classify", "xeqt", "--asset-class", "multi-asset"]) == 1
     assert main(["instrument", "classify", "xeqt", "--asset-class", "multi_asset"]) == 0
     assert main(["account", "classify", "s", "--asset-class", "unclassified"]) == 0
-    assert capsys.readouterr().out.splitlines()[-1].split("\t")[-2] == "unclassified"
+    assert capsys.readouterr().out.splitlines()[-1].split("\t")[-3] == "unclassified"
     assert main(["account", "classify", "s", "--clear-asset-class"]) == 0
-    assert capsys.readouterr().out.splitlines()[-1].split("\t")[-2] == "multi_asset"
+    assert capsys.readouterr().out.splitlines()[-1].split("\t")[-3] == "multi_asset"
 
 
 def test_browse_all_and_search_classifications(workspace):
@@ -383,3 +420,114 @@ def test_browse_all_and_search_classifications(workspace):
     accounts = client.get(url, query_string={"group": "accounts", "q": "etf"}).data
     assert b"Select Assets:Broker:Shares" in accounts
     assert b'Select Assets:Broker"' not in accounts
+
+
+def test_account_liquidity_history(workspace, capsys):
+    def value(account, day, *flags):
+        assert main(["account", "classify", account, "--date", day, *flags]) == 0
+        return capsys.readouterr().out.splitlines()[-1].split("\t")[-1]
+
+    assert value("a", "2025-01-01", "--liquidity-type", "immediate") == "immediate"
+    assert value("b", "2025-01-01") == "unknown"
+    assert value("b", "2025-01-01", "--liquidity-type", "redeemable") == "redeemable"
+    assert value("b", "2025-01-01", "--liquidity-type", "locked") == "locked"
+    assert value("b", "2024-12-31") == "unknown"
+    assert value("b", "2025-02-01", "--clear-liquidity-type") == "unknown"
+    assert value("b", "2025-01-31") == "locked"
+    assert main(["account", "classify", "b", "--liquidity-type", "cash"]) == 1
+
+
+def test_web_maturity_date(workspace):
+    import re
+    from datetime import date
+    from pathlib import Path
+
+    from fot.web_classify import create_app
+
+    assert (
+        main(
+            [
+                "instrument",
+                "classify",
+                "xeqt",
+                "--instrument-type",
+                "bond",
+                "--date",
+                "2024-01-01",
+            ]
+        )
+        == 0
+    )
+    assert (
+        main(
+            [
+                "account",
+                "classify",
+                "b",
+                "--instrument-type",
+                "gic",
+                "--date",
+                "2024-01-01",
+            ]
+        )
+        == 0
+    )
+    client = create_app(Path.cwd(), date(2024, 1, 1)).test_client()
+    url = "http://127.0.0.1/"
+
+    def listing(day):
+        return client.get(
+            url, query_string={"group": "maturity", "date": day}
+        ).get_data(as_text=True)
+
+    page = listing("2024-01-01")
+    assert 'name="value-maturity-date"' in page and "Preview changes" not in page
+    assert 'aria-label="Select Assets"' not in page
+    token = re.search(r'name="token" value="([^"]+)"', page)[1]
+    form = {
+        "token": token,
+        "group": "maturity",
+        "date": "2024-01-01",
+        "guid": "b",
+        "action": "save-date",
+        "value-maturity-date": "2025-02-29",
+        "previous-b": "",
+    }
+    assert client.post(url, data=form).status_code == 400
+    form["value-maturity-date"] = "2028-02-29"
+    assert client.post(url, data={**form, "guid": "a"}).status_code == 400
+    result = client.post(url, data={**form, "q": "Broker"})
+    assert result.status_code == 303 and "q=Broker" in result.location
+    assert 'value="2028-02-29" aria-label="Maturity date for Assets:Broker"' in listing(
+        "2024-01-01"
+    )
+    assert client.post(url, data=form).status_code == 400
+    bulk = {
+        **form,
+        "guid": ["s", "b"],
+        "action": "set-dates",
+        "date": "2024-02-01",
+        "previous-s": "",
+        "previous-b": "2028-02-29",
+        "value-maturity-date": "2030-01-01",
+    }
+    assert client.post(url, data=bulk).status_code == 303
+    assert (
+        listing("2024-02-01").count('value="2030-01-01" aria-label="Maturity date') == 2
+    )
+    assert (
+        client.post(
+            url,
+            data={
+                **bulk,
+                "action": "clear-dates",
+                "previous-s": "2030-01-01",
+                "previous-b": "2030-01-01",
+            },
+        ).status_code
+        == 303
+    )
+    assert listing("2024-02-01").count('value="" aria-label="Maturity date') == 2
+    assert 'value="2028-02-29" aria-label="Maturity date for Assets:Broker"' in listing(
+        "2024-01-31"
+    )

@@ -65,12 +65,54 @@ default for that field as of the effective date. The `--instrument` option only
 changes the scope of investment purpose. Asset class and instrument type overrides
 always apply to the named account.
 
+## Account liquidity type
+
+Each account has one effective `liquidity_type` on a given date. Set it on
+the Liquidity Type tab of `fot classify` or using the account command:
+
+```sh
+fot account classify "Assets:Bank:GIC" --liquidity-type locked
+fot account classify "Assets:Bank:GIC" --date 2026-12-08
+fot account classify "Assets:Bank:GIC" --clear-liquidity-type
+```
+
+| Stored value | Display | Meaning |
+|---|---|---|
+| `immediate` | Immediate | Available directly without sale or redemption. |
+| `marketable` | Marketable | Can be sold on a market. |
+| `redeemable` | Redeemable | Can be redeemed under the product terms. |
+| `locked` | Locked | Unavailable until a date or condition is met. |
+| `illiquid` | Illiquid | Lacks an effective trading market or regular redemption mechanism. |
+| `unknown` | Unknown | Availability has not been confirmed. |
+
+Use actual account restrictions and product terms. The effective value defaults
+to Unknown for new and existing accounts. Clearing restores Unknown from the
+effective date. Liquidity is independent of purpose, asset class, instrument
+type, commodity defaults and parent accounts. Unknown liquidity must be excluded
+from any future deployable capital calculation. Maturity dates, redemption terms
+and settlement periods are separate attributes outside this classification.
+
+## Account maturity date
+
+Use the **Maturity Date** tab in `fot classify` to set, correct or clear a
+specific account's `maturity_date` (YYYY-MM-DD). It lists non-placeholder asset
+accounts whose effective instrument type is Bond or GIC, including commodity
+defaults and account overrides. Unset dates appear as empty date inputs. The filter's
+effective date controls when the assignment applies; the entered maturity date
+is the contract date. Save a date directly on its row, or empty the input and save to clear it.
+For bulk edits, select accounts and apply or clear their dates together.
+Each account retains its own dated history independently of liquidity and other
+accounts. Existing workspaces acquire this attribute with `fot migrate`.
+
 ## Browser editor
 
 Run `fot classify` from the workspace directory. The command starts a Flask
 application served by Waitress on an available loopback port and opens the URL
 in the default browser. If the browser does not open, use the printed URL.
 Stop the server with Ctrl+C in the terminal.
+
+The Liquidity Type tab lists non-placeholder asset accounts by account code and full path.
+Search by account or liquidity value and preview single or bulk changes.
 
 Switch between the Accounts and Assets tabs, which display classified and unclassified records together. Search by name, account path or code, or the effective classification label or stored value. The effective date
 defaults to today or to the date passed with `--date YYYY-MM-DD`.

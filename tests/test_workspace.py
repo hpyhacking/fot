@@ -24,7 +24,7 @@ def test_workspace_lifecycle(tmp_path, monkeypatch):
     assert config.read_text() == "# existing settings\n"
     with closing(sqlite3.connect("database.sqlite3")) as conn:
         assert conn.execute("select count(*) from _sqlite_migrations").fetchone() == (
-            7,
+            9,
         )
 
 

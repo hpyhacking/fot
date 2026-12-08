@@ -121,6 +121,13 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Show prices, FX rates and observation dates.",
     )
+    liquidity = reports.add_parser(
+        "liquidity", help="Show liquidity, pending deployable capital and holdings."
+    )
+    liquidity.add_argument("--date", type=market_cli.day, default=date.today())
+    liquidity.add_argument(
+        "--details", action="store_true", help="Show contributing accounts."
+    )
     market_cli.register(commands)
     args = parser.parse_args(argv)
 
@@ -166,6 +173,10 @@ def main(argv: list[str] | None = None) -> int:
             return run(args, Path.cwd())
         elif args.command in {"market", "instrument"}:
             return market_cli.run(args, Path.cwd())
+        elif args.command == "report" and args.action == "liquidity":
+            from .liquidity_report import liquidity_report
+
+            print(liquidity_report(Path.cwd(), args.date, args.details))
         elif args.command == "report" and args.action == "investment-purpose":
             from .purpose_report import investment_purpose_report
 

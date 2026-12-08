@@ -18,3 +18,6 @@ section {margin-top:2rem} fieldset {border:0;padding:0;min-width:0;flex:1 1 180p
 
 .account-code {font-variant-numeric:tabular-nums;color:#54665b}
 .classification-source {color:#707070;font-weight:400}
+.row-date {display:flex;align-items:center;gap:.5rem}
+.bulk-dates {margin:1rem 0}
+.bulk-dates summary {cursor:pointer}

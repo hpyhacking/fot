@@ -43,20 +43,18 @@ class Holding:
         return name, first.symbol, ", ".join(types)
 
 
+def holding_key(position: AssetPosition) -> tuple[str, str]:
+    balance = position.valuation.balance
+    # A currency-denominated contract lacks a dedicated security GUID.
+    if position.currency_unit and position.instrument_type in {"gic", "bond"}:
+        return "account", balance.guid
+    return "commodity", balance.commodity_guid
+
+
 def consolidate(positions):
     holdings = defaultdict(dict)
     for position in positions:
-        balance = position.valuation.balance
-        # A currency-denominated contract lacks a dedicated security GUID.
-        contract = position.currency_unit and position.instrument_type in {
-            "gic",
-            "bond",
-        }
-        key = (
-            ("account", balance.guid)
-            if contract
-            else ("commodity", balance.commodity_guid)
-        )
+        key = holding_key(position)
         bucket = holdings[position.asset_class]
         if key not in bucket:
             bucket[key] = Holding()

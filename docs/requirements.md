@@ -11,7 +11,7 @@ This is the requirements entry point, organized around the `fot` command tree. R
 | `fot market update`, `backfill`, `price`, `fx-config`, `status` | [Market](requirements/market.md) |
 | `fot classify`, `fot instrument classify`, `fot account classify`, `fot account list` | [Classifications](requirements/classification.md) |
 | `fot instrument list`, `config`, `pending` | [Instruments](requirements/instrument.md) |
-| `fot report balance`, `holdings-by-accounts`, `financial-asset-summary`, `allocation`, `consolidated-holdings`, `investment-purpose`, `performance` | [Portfolio](requirements/portfolio.md) |
+| `fot report balance`, `holdings-by-accounts`, `financial-asset-summary`, `allocation`, `consolidated-holdings`, `investment-purpose`, `liquidity`, `performance` | [Portfolio](requirements/portfolio.md) |
 
 ## Top-Level Commands
 

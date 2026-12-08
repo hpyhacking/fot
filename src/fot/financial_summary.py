@@ -90,6 +90,8 @@ class AssetPosition:
     name: str
     symbol: str
     currency_unit: bool
+    liquidity: str
+    maturity: str | None
 
 
 @dataclass
@@ -201,6 +203,10 @@ def financial_snapshot(directory: Path, cutoff: date) -> FinancialSnapshot:
                     names.get(holding.commodity_guid) or mnemonic,
                     mnemonic,
                     namespace in {"CURRENCY", "ISO4217"},
+                    classification.liquidity_type(db, holding.guid, cutoff),
+                    classification.assignment(
+                        db, "maturity-date", holding.guid, "", cutoff
+                    ),
                 )
             )
             assets.add(item.converted)

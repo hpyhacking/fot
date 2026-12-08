@@ -1,20 +1,22 @@
 {% extends "classify_base.html" %}{% block content %}
 <h1>Classification</h1>
 {% if saved %}<p role="status">Saved changes for {{ saved }} selected.</p>{% endif %}
-<nav>{% for g in ['assets','accounts'] %}<a {% if state.group == g %}aria-current="page"{% endif %} href="{{ url_for('editor', group=g, date=state.date) }}">{{ g|capitalize }}</a>{% endfor %}</nav>
+<nav>{% for g, label in [('assets','Assets'),('accounts','Accounts'),('liquidity','Liquidity Type'),('maturity','Maturity Date')] %}<a {% if state.group == g %}aria-current="page"{% endif %} href="{{ url_for('editor', group=g, date=state.date) }}">{{ label }}</a>{% endfor %}</nav>
 <form method="get" class="filters"><input type="hidden" name="group" value="{{ state.group }}">
 <label>Search<input type="search" name="q" value="{{ state.q }}" placeholder="Name, code or classification"></label>
 <label>Effective date<input type="date" name="date" value="{{ state.date }}" required></label><button>Apply</button></form>
-{% if entries %}
+{% if entries and state.group == 'maturity' %}
+{% include "maturity_dates.html" %}
+{% elif entries %}
 <form method="post">{% for key,value in state.items() %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}<input type="hidden" name="token" value="{{ token }}">
-<div class="scroll"><table><thead><tr><th>Select</th>{% if state.group == 'accounts' %}<th>Code</th>{% endif %}<th>{{ 'Account' if state.group=='accounts' else 'Asset' }}</th>{% for f in fields %}<th>{{ names[f] }}</th>{% endfor %}</tr></thead><tbody>
+<div class="scroll"><table><thead><tr><th>Select</th>{% if entity == 'account' %}<th>Code</th>{% endif %}<th>{{ entity|capitalize }}</th>{% for f in fields %}<th>{{ names[f] }}</th>{% endfor %}</tr></thead><tbody>
 {% for e in entries %}
 <tr><td><input type="checkbox" name="guid" value="{{ e.guid }}" aria-label="Select {{ e.label }}"></td>
-{% if state.group == 'accounts' %}<td class="account-code">{{ e.code or '—' }}</td>{% endif %}
+{% if entity == 'account' %}<td class="account-code">{{ e.code or '—' }}</td>{% endif %}
 <th scope="row">{{ e.label }}</th>
 {% for v in e.values %}<td>{{ v|display_value(fields[loop.index0]) or 'Unclassified' }}{% if v and e.sources and e.sources[loop.index0] %}<small class="classification-source">{{ e.sources[loop.index0] }}</small>{% endif %}</td>{% endfor %}</tr>
 {% endfor %}</tbody></table></div>
-<section><h2>Edit selected {{ state.group }}</h2>
+<section><h2>Edit selected {{ entity }}s</h2>
 {% if state.group=='accounts' %}<p>Edits apply at account level. A holding-specific purpose takes precedence.</p>{% endif %}
 <div class="fields">{% for f in fields %}<fieldset><legend>{{ names[f] }}</legend><select aria-label="{{ names[f] }} operation" name="mode-{{ f }}"><option value="keep">Keep current</option><option value="set">Set value</option><option value="clear">{{ 'Clear override' if state.group=='accounts' else 'Clear value' }}</option></select>
 <select data-classification-field="{{ f }}" name="value-{{ f }}" aria-label="New {{ names[f] }}"><option value="">Choose a value</option>{% for value in options[f] %}<option value="{{ value }}">{{ value|display_value(f) }}</option>{% endfor %}</select>
@@ -28,4 +30,4 @@
 </fieldset>{% endfor %}</div>
 <button class="primary" name="action" value="preview">Preview changes</button></section></form>
 <script defer src="{{ url_for('static', filename='classify.js') }}"></script>
-{% else %}<p>No matching {{ state.group }}.</p>{% endif %}{% endblock %}
+{% else %}<p>No matching {{ entity }}s.</p>{% endif %}{% endblock %}

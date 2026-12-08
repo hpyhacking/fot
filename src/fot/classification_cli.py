@@ -52,7 +52,7 @@ def register(actions, dimensions, date_parser) -> None:
 def run(args, directory: Path) -> int:
     changes = {
         dim: getattr(args, dim.replace("-", "_"))
-        for dim in ("asset-class", "instrument-type", "purpose")
+        for dim in classification.FIXED_OPTIONS
         if hasattr(args, dim.replace("-", "_"))
     }
     with market.connection(directory, write=bool(changes)) as db, db:
@@ -74,6 +74,13 @@ def run(args, directory: Path) -> int:
                 ).fetchone()
             ):
                 raise ValueError("Run fot migrate before setting account overrides.")
+            if (
+                "liquidity-type" in changes
+                and not db.execute(
+                    "SELECT 1 FROM _sqlite_migrations WHERE migration_set='fot' AND name='008_account_liquidity'"
+                ).fetchone()
+            ):
+                raise ValueError("Run fot migrate before setting liquidity type.")
             headers = [
                 "Account",
                 "Instrument",
@@ -81,6 +88,7 @@ def run(args, directory: Path) -> int:
                 "Source",
                 "Asset class",
                 "Instrument type",
+                "Liquidity type",
             ]
             rows = classification.account_classes(
                 db, args.selector, args.instrument, args.date, changes

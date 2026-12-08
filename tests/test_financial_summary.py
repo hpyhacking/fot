@@ -268,3 +268,94 @@ def test_investment_purpose_report(family_book, capsys):
     assert section("Holdings by Purpose — Pending Investment").endswith(
         "75.00\t100.00%"
     )
+
+
+def test_liquidity_report(family_book, capsys):
+    day = date(2025, 4, 20)
+    with market.connection(family_book, write=True) as db, db:
+        classification.account_classes(
+            db,
+            "a",
+            None,
+            day,
+            {"liquidity-type": "immediate", "purpose": "pending_investment"},
+        )
+        classification.account_classes(
+            db,
+            "g",
+            None,
+            day,
+            {"liquidity-type": "locked", "maturity-date": "2025-04-19"},
+        )
+        classification.account_classes(
+            db,
+            "s",
+            None,
+            day,
+            {
+                "liquidity-type": "marketable",
+                "instrument-type": "bond",
+                "maturity-date": "2027-01-01",
+            },
+        )
+        for guid, liquidity, purpose, maturity in (
+            ("b2", "marketable", "pending_investment", "2027-01-01"),
+            ("b3", "marketable", "pending_investment", "2028-01-01"),
+            ("b4", "marketable", "investment", "2027-01-01"),
+            ("b5", "redeemable", "pending_investment", "2027-01-01"),
+            ("b6", "illiquid", "pending_investment", "2027-01-01"),
+            ("b7", None, "pending_investment", "2027-01-01"),
+        ):
+            db.execute(
+                "INSERT INTO gnucash_accounts(guid,name,account_type,commodity_guid) VALUES (?,?,'STOCK','etf')",
+                (guid, guid),
+            )
+            db.execute(
+                "INSERT INTO gnucash_splits(guid,tx_guid,account_guid,quantity_num,quantity_denom,value_num,value_denom) VALUES (?,'t',?,2,1,1,1)",
+                (guid, guid),
+            )
+            changes = {
+                "instrument-type": "bond",
+                "purpose": purpose,
+                "maturity-date": maturity,
+            }
+            if liquidity:
+                changes["liquidity-type"] = liquidity
+            classification.account_classes(db, guid, None, day, changes)
+
+    def report(cutoff):
+        assert main(["report", "liquidity", "--date", cutoff, "--details"]) == 0
+        return capsys.readouterr().out
+
+    page = report(day.isoformat())
+    for row in (
+        "Status\tComplete",
+        "Report Currency\tUSD",
+        "Total\t190.00\t100.00%",
+        "Marketable\t60.00\t31.58%",
+        "Marketable\t0.00\t45.00\t15.00\t0.00\t60.00",
+        "Total Pending Investment\t175.00",
+        "Potential Deployable Capital\t70.00",
+        "Unknown Liquidity\t15.00",
+        "Locked Capital\t75.00",
+        "Illiquid Capital\t15.00",
+        "REIT\tREIT\tReal Estate\tBond\tPending Investment\t30.00\t50.00%\t2027-01-01",
+        "REIT\tREIT\tReal Estate\tBond\tPending Investment\t15.00\t25.00%\t2028-01-01",
+        "REIT\tREIT\tReal Estate\tBond\tInvestment\t15.00\t25.00%\t2027-01-01",
+    ):
+        assert row in page.splitlines()
+    assert (
+        "Visa" not in page
+        and "House" not in page
+        and "Marketable — Account Details" in page
+    )
+    assert "Unknown\t190.00\t100.00%" in report("2025-04-19")
+    assert "Total\t0.00\tN/A" in report("2025-04-16")
+    with market.connection(family_book, write=True) as db, db:
+        db.execute("DELETE FROM market_prices")
+    page = report(day.isoformat())
+    assert (
+        "Status\tIncomplete" in page
+        and "Potential Deployable Capital\tINCOMPLETE" in page
+    )
+    assert "Immediate\t10.00\tN/A" in page and "Marketable\tINCOMPLETE\tN/A" in page

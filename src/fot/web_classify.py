@@ -13,9 +13,15 @@ from flask import Flask, abort, redirect, render_template, request, url_for
 from waitress import create_server
 
 from . import classification, market
-from .portfolio import account_hierarchy
+from .portfolio import ASSETS, account_hierarchy
 
 ASSET_FIELDS = ("asset-class", "instrument-type")
+GROUP_FIELDS = {
+    "assets": ASSET_FIELDS,
+    "accounts": (*ASSET_FIELDS, "purpose"),
+    "liquidity": ("liquidity-type",),
+    "maturity": ("maturity-date",),
+}
 
 
 @dataclass
@@ -27,8 +33,8 @@ class Item:
     code: str = ""
 
 
-def items(db: sqlite3.Connection, accounts_mode: bool, day: date) -> list[Item]:
-    if not accounts_mode:
+def items(db: sqlite3.Connection, group: str, day: date) -> list[Item]:
+    if group == "assets":
         return [
             Item(
                 guid,
@@ -55,9 +61,26 @@ def items(db: sqlite3.Connection, accounts_mode: bool, day: date) -> list[Item]:
             continue
         if not path or placeholder:
             continue
+        if group == "liquidity":
+            if kind in ASSETS:
+                result.append(
+                    Item(
+                        guid,
+                        ":".join(path),
+                        [classification.liquidity_type(db, guid, day)],
+                        [],
+                        codes[guid],
+                    )
+                )
+            continue
         classes, purpose, source = classification.effective_account(
             db, accounts, paths, guid, accounts[guid][3], day
         )
+        if group == "maturity":
+            if kind in ASSETS and classes[1] in {"bond", "gic"}:
+                maturity = classification.assignment(db, "maturity-date", guid, "", day)
+                result.append(Item(guid, ":".join(path), [maturity], [], codes[guid]))
+            continue
         namespace, mnemonic = accounts[guid][4:6]
         sources = [
             "Set on this account"
@@ -91,6 +114,8 @@ def account_order(entry: Item) -> tuple:
 
 
 def display_value(value: str | None, field: str) -> str | None:
+    if field == "maturity-date" and value is None:
+        return "Not set"
     if field in ASSET_FIELDS and value is None:
         return "Not assigned"
     option = classification.FIXED_OPTIONS.get(field, {}).get(value)
@@ -99,8 +124,7 @@ def display_value(value: str | None, field: str) -> str | None:
     return value
 
 
-def matches_query(entry: Item, query: str) -> bool:
-    fields = (*ASSET_FIELDS, "purpose") if entry.sources else ASSET_FIELDS
+def matches_query(entry: Item, query: str, fields: tuple[str, ...]) -> bool:
     terms = [entry.label, entry.code]
     for field, value in zip(fields, entry.values, strict=True):
         terms.extend([value or "", display_value(value, field) or "Unclassified"])
@@ -111,6 +135,8 @@ FIELD_NAMES = {
     "asset-class": "Asset class",
     "instrument-type": "Instrument type",
     "purpose": "Investment purpose",
+    "liquidity-type": "Liquidity type",
+    "maturity-date": "Maturity date",
 }
 
 
@@ -144,16 +170,17 @@ def create_app(directory: Path, default_day: date) -> Flask:
         group = form.get("group", "assets")
         if group == "instruments":  # Accept bookmarked links to the former tab.
             group = "assets"
-        if group not in {"accounts", "assets"}:
+        if group not in GROUP_FIELDS:
             raise ValueError("Unknown classification list.")
         day = date.fromisoformat(form.get("date", default_day.isoformat()))
         query = form.get("q", "").strip()
-        accounts_mode = group == "accounts"
-        fields = (*ASSET_FIELDS, "purpose") if accounts_mode else ASSET_FIELDS
+        accounts_mode = group != "assets"
+        fields = GROUP_FIELDS[group]
         state = {"group": group, "date": day.isoformat(), "q": query}
         context = {
             "state": state,
             "fields": fields,
+            "entity": "account" if accounts_mode else "asset",
             "names": FIELD_NAMES,
             "token": token,
         }
@@ -166,9 +193,9 @@ def create_app(directory: Path, default_day: date) -> Flask:
             abort(403)
         with market.connection(directory, write=writing) as db:
             db.execute("BEGIN IMMEDIATE" if writing else "BEGIN")
-            entries = items(db, accounts_mode, day)
+            entries = items(db, group, day)
             if not writing:
-                entries = [e for e in entries if matches_query(e, query)]
+                entries = [e for e in entries if matches_query(e, query, fields)]
                 return render_template(
                     "classify.html",
                     entries=entries,
@@ -177,6 +204,33 @@ def create_app(directory: Path, default_day: date) -> Flask:
                     **context,
                 )
             ids = list(dict.fromkeys(form.getlist("guid")))
+            before = {e.guid: e for e in entries}
+            if any(guid not in before for guid in ids):
+                raise ValueError("A selected item no longer exists. Refresh the list.")
+            if group == "maturity":
+                action = form.get("action")
+                if not ids:
+                    raise ValueError("Select at least one account.")
+                if action not in {"save-date", "set-dates", "clear-dates"}:
+                    raise ValueError("Unknown maturity date operation.")
+                value = form.get("value-maturity-date")
+                if action == "clear-dates":
+                    value = None
+                elif value is None or (action == "set-dates" and not value):
+                    raise ValueError("Enter a maturity date.")
+                elif action == "save-date" and len(ids) != 1:
+                    raise ValueError("Select one account for a row edit.")
+                for guid in ids:
+                    previous = before[guid].values[0] or ""
+                    if form.get(f"previous-{guid}") != previous:
+                        raise ValueError(
+                            "A maturity date has changed. Reload the list before saving."
+                        )
+                    classification.assign(
+                        db, "maturity-date", guid, "", day, value or None
+                    )
+                db.commit()
+                return redirect(url_for("editor", **state, saved=len(ids)), code=303)
             changes = {}
             for f in fields:
                 mode = form.get(f"mode-{f}", "keep")
@@ -193,9 +247,6 @@ def create_app(directory: Path, default_day: date) -> Flask:
                 raise ValueError(
                     "Select at least one row and change at least one field."
                 )
-            before = {e.guid: e for e in entries}
-            if any(guid not in before for guid in ids):
-                raise ValueError("A selected item no longer exists. Refresh the list.")
             direct_before = [
                 [
                     classification.assignment(
@@ -214,7 +265,7 @@ def create_app(directory: Path, default_day: date) -> Flask:
                     classification.account_classes(db, guid, None, day, changes)
                 else:
                     classification.instrument_classes(db, guid, day, changes)
-            after = {e.guid: e for e in items(db, accounts_mode, day)}
+            after = {e.guid: e for e in items(db, group, day)}
             pairs = [(before[guid], after[guid]) for guid in ids]
             payload = json.dumps(
                 [
@@ -255,7 +306,7 @@ def create_app(directory: Path, default_day: date) -> Flask:
 def run(directory: Path, day: date) -> int:
     with market.connection(directory) as db:
         if not db.execute(
-            "SELECT 1 FROM _sqlite_migrations WHERE migration_set='fot' AND name='007_account_overrides'"
+            "SELECT 1 FROM _sqlite_migrations WHERE migration_set='fot' AND name='009_account_maturity'"
         ).fetchone():
             raise ValueError("Run fot migrate before using the classification editor.")
     server = create_server(create_app(directory, day), host="127.0.0.1", port=0)

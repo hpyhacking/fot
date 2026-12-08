@@ -1,0 +1,24 @@
+{% macro context_fields() %}
+{% for key, value in state.items() %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+<input type="hidden" name="token" value="{{ token }}">
+{% endmacro %}
+<div class="scroll"><table>
+<thead><tr><th>Select</th><th>Code</th><th>Account</th><th>Maturity date</th></tr></thead>
+<tbody>{% for e in entries %}
+<tr><td>
+<input type="checkbox" form="bulk-dates" name="guid" value="{{ e.guid }}" aria-label="Select {{ e.label }}">
+<input type="hidden" form="bulk-dates" name="previous-{{ e.guid }}" value="{{ e.values[0] or '' }}">
+</td><td class="account-code">{{ e.code or '—' }}</td><th scope="row">{{ e.label }}</th>
+<td><form method="post" class="row-date">{{ context_fields() }}
+<input type="hidden" name="guid" value="{{ e.guid }}">
+<input type="hidden" name="previous-{{ e.guid }}" value="{{ e.values[0] or '' }}">
+<input type="date" name="value-maturity-date" value="{{ e.values[0] or '' }}" aria-label="Maturity date for {{ e.label }}">
+<button name="action" value="save-date" aria-label="Save maturity date for {{ e.label }}">Save</button>
+</form></td></tr>
+{% endfor %}</tbody></table></div>
+<details class="bulk-dates"><summary>Edit multiple accounts</summary>
+<form method="post" id="bulk-dates" class="filters">{{ context_fields() }}
+<label>Maturity date<input type="date" name="value-maturity-date" required></label>
+<button name="action" value="set-dates">Apply to selected</button>
+<button name="action" value="clear-dates" formnovalidate>Clear selected dates</button>
+</form></details>

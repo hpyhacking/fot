@@ -8,7 +8,7 @@ for (const button of document.querySelectorAll(".suggestions button")) {
     });
 }
 
-for (const select of document.querySelectorAll("select[data-classification-field]")) {
+for (const select of document.querySelectorAll("[data-classification-field]")) {
     select.addEventListener("change", () => {
         const mode = select.form.elements.namedItem(`mode-${select.dataset.classificationField}`);
         mode.value = select.value ? "set" : "keep";

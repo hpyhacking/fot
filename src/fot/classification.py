@@ -85,7 +85,32 @@ ASSET_CLASSES = {
     ),
 }
 
+LIQUIDITY_TYPES = {
+    "immediate": ClassificationOption(
+        "Immediate",
+        "Available to spend without a sale or redemption, such as unrestricted cash.",
+    ),
+    "marketable": ClassificationOption(
+        "Marketable",
+        "Can be sold on a market, such as a tradable stock, ETF, or cryptoasset.",
+    ),
+    "redeemable": ClassificationOption(
+        "Redeemable", "Can be redeemed under the product terms, such as a cashable GIC."
+    ),
+    "locked": ClassificationOption(
+        "Locked",
+        "Unavailable until a date or condition is met, such as a non-redeemable GIC.",
+    ),
+    "illiquid": ClassificationOption(
+        "Illiquid", "Lacks an effective trading market or regular redemption mechanism."
+    ),
+    "unknown": ClassificationOption(
+        "Unknown", "Liquidity conditions have not been confirmed."
+    ),
+}
+
 FIXED_OPTIONS = {
+    "liquidity-type": LIQUIDITY_TYPES,
     "asset-class": ASSET_CLASSES,
     "purpose": INVESTMENT_PURPOSES,
     "instrument-type": INSTRUMENT_TYPES,
@@ -105,6 +130,10 @@ def assignment(
     return row[0] if row else None
 
 
+def liquidity_type(db: sqlite3.Connection, account: str, day: date) -> str:
+    return assignment(db, "liquidity-type", account, "", day) or "unknown"
+
+
 def assign(
     db: sqlite3.Connection,
     dimension: str,
@@ -113,6 +142,13 @@ def assign(
     day: date,
     value: str | None,
 ) -> None:
+    if dimension == "maturity-date" and value is not None:
+        try:
+            canonical = date.fromisoformat(value).isoformat()
+        except ValueError:
+            canonical = None
+        if value != canonical:
+            raise ValueError("Enter a valid maturity date in YYYY-MM-DD format.")
     options = FIXED_OPTIONS.get(dimension)
     if options and value is not None and value not in options:
         raise ValueError(f"{dimension} must be one of: " + ", ".join(options))
@@ -189,6 +225,7 @@ def account_classes(
             purpose or "Unclassified",
             (":".join(source) if source else "Holding") if purpose else "Not assigned",
             *(value or "Unclassified" for value in classes),
+            liquidity_type(db, guid, day),
         ]
     ]
 

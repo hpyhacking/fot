@@ -28,7 +28,9 @@ def register(commands) -> None:
     account = commands.add_parser("account", help="Manage account classifications.")
     account_actions = account.add_subparsers(dest="action", required=True)
     classification_cli.register(
-        account_actions, ("asset-class", "instrument-type", "purpose"), day
+        account_actions,
+        ("asset-class", "instrument-type", "purpose", "liquidity-type"),
+        day,
     )
     account_actions.add_parser("list", help="List synced account paths.")
     actions.add_parser("pending", help="List securities missing a provider mapping.")
