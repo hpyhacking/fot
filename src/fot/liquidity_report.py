@@ -5,7 +5,7 @@ from pathlib import Path
 from .classification import ASSET_CLASSES, INVESTMENT_PURPOSES, LIQUIDITY_TYPES
 from .consolidated import Holding, account_rows, holding_key
 from .financial_summary import Amount, financial_snapshot, rounded_groups
-from .table import table
+from .table import report_information, table
 
 CAPITAL_LABELS = {
     "immediate": "Immediately Available",
@@ -90,14 +90,18 @@ def liquidity_report(directory: Path, cutoff: date, details: bool) -> str:
             else {}
         )
         rows, accounts = [], []
-        for key, holding in sorted(
+        ordered = sorted(
             visible.items(),
             key=lambda pair: (
                 not pair[1].amount.complete,
                 -pair[1].amount.value,
                 pair[0],
             ),
-        ):
+        )
+        if kind == "locked":
+            # Stable sorting keeps the value order within each maturity date.
+            ordered.sort(key=lambda entry: (not entry[0][2], entry[0][2]))
+        for key, holding in ordered:
             cls, purpose, maturity, identity = key
             name, symbol, types = holding.labels(identity)
             value = values.get(key, holding.amount.value)
@@ -184,15 +188,13 @@ def liquidity_report(directory: Path, cutoff: date, details: bool) -> str:
     upper_bound = money(potential, sum(shown[k][pending] for k in eligible))
     return "\n\n".join(
         [
-            table(
-                ["Field", "Value"],
+            report_information(
+                "Liquidity Report",
                 [
-                    ["Report Name", "Liquidity Report"],
                     ["Valuation Date", cutoff.isoformat()],
                     ["Report Currency", snapshot.base],
                     ["Status", "Complete" if assets.complete else "Incomplete"],
                 ],
-                title="Report Information",
             ),
             table(
                 ["Liquidity Type", header, "Weight (%)"],
@@ -226,7 +228,6 @@ def liquidity_report(directory: Path, cutoff: date, details: bool) -> str:
                 numeric=(1,),
                 total=["Potential Deployable Capital", upper_bound],
             ),
-            "Potential Deployable Capital is an upper bound before settlement, redemption delays, account restrictions, taxes, fees and outstanding obligations.",
             *sections,
         ]
     )

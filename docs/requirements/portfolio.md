@@ -1,11 +1,18 @@
-# `fot report` Requirements
+# `fot reports` Requirements
 
-## `fot report`
+## `fot reports`
 
-List registered reports by number. In an interactive terminal, accept a number,
+List reports by priority with continuous numbering. R0 core reports are
+financial-asset-summary, asset-allocation, consolidated-holdings, investment-purpose
+and liquidity-profile, in that order. R1 reconciliation reports follow in the order
+account-balances, holdings-by-account. In an interactive terminal, accept a number,
 clear the screen and terminal scrollback where supported, and run the selected report with its usual defaults. Enter
 `q` to exit. With redirected input or output, print the list and exit.
 Run a named report directly to specify dates, scopes or other options.
+
+Each report opens with its uppercase name as the full-width title row of its
+information table, followed by a separate full-width Report Information row and then
+the label/value rows without column headings. A horizontal rule separates the two title rows in the terminal.
 
 ## Shared valuation rules
 
@@ -22,7 +29,7 @@ Reports use the configured reporting currency (CAD by default). The intended cal
 - Valuation currency conversion must not change historical transaction costs or adjusted cost base (ACB).
 - Missing prices, FX rates, or holdings data must not be silently treated as zero or hidden inside a complete-looking total. Identify missing data and make incomplete totals clear.
 
-## `fot report balance [--date DATE] [--account PATH]`
+## `fot reports account-balances [--date DATE] [--account PATH]`
 
 Read the last successful accounting snapshot. Report asset and liability accounts
 in their own currencies or security units, through the specified posting date
@@ -37,7 +44,7 @@ income, expense, equity and template accounts. An optional full, colon-separated
 account path restricts the report to that account and its descendants.
 This reconciliation report does not require prices or exchange rates.
 
-## `fot report holdings-by-accounts [--date DATE] [--account PATH] [--details]`
+## `fot reports holdings-by-account [--date DATE] [--account PATH] [--details]`
 
 Read nonzero native-unit balances and local closing prices through the cutoff
 in the same SQLite snapshot. Report the security quantity, observation date
@@ -58,11 +65,11 @@ Sum the unrounded reporting-currency values for the selected date and account
 scope, then round the total for display. If any holding lacks a valuation,
 show INCOMPLETE and the number of missing valuations in the total line.
 
-## `fot report financial-asset-summary [--date YYYY-MM-DD]`
+## `fot reports financial-asset-summary [--date YYYY-MM-DD]`
 
 Show household financial position, capital by purpose, investment deployment,
 asset classes, and data quality as of the inclusive valuation date (default today).
-Use the same exact valuations as holdings-by-accounts and the currency in
+Use the same exact valuations as holdings-by-account and the currency in
 `reporting.base_currency`. Cash and currency-denominated GICs use their booked
 balances. Securities use closing prices. Count each account's own postings once,
 including postings made directly to a parent. Liabilities are shown with the
@@ -89,7 +96,10 @@ amounts reconcile to the total. Investable assets combine investment and
 pending investment. Both deployment ratios use this pool; a zero denominator
 displays N/A.
 
-Data quality counts nonzero account positions. Missing prices or required
+Data quality counts nonzero account positions. When issues exist, follow the counts
+with a Data Quality Sources table. Each counted position lists its account path,
+unit and specific issue, including the quote symbol and observation date for stale
+prices, the required pair for missing FX, or the affected classification fields. Missing prices or required
 exchange rates make affected amounts incomplete and dependent weights unavailable.
 Classification gaps still contribute to the totals. An older available quote
 is used and flagged stale if a more recent trading session was expected by the
@@ -99,7 +109,7 @@ closures are outside these calendars. Last Synced At describes the imported
 snapshot, including when reporting on a historical date. Dates use YYYY-MM-DD.
 Generation and sync timestamps use local time with seconds and a UTC offset.
 
-## `fot report allocation [--scope all|investable|invested] [--date YYYY-MM-DD]`
+## `fot reports asset-allocation [--scope all|investable|invested] [--date YYYY-MM-DD]`
 
 Show asset class, market value in the reporting currency, and weight across accounts.
 The default scope includes all financial assets. Investable includes investment
@@ -111,10 +121,10 @@ classifications and rounded all-asset breakdowns as Financial Asset Summary.
 Exclude liabilities. Mark the report incomplete if any included asset in the
 cross-tab lacks a valuation. Complete portions can still show their own totals.
 
-## `fot report consolidated-holdings [--date YYYY-MM-DD] [--scope all|investable|invested] [--details]`
+## `fot reports consolidated-holdings [--date YYYY-MM-DD] [--scope all|investable|invested] [--details]`
 
 Use the same asset scope, effective classifications and report-currency valuations
-as allocation. Within each asset class, combine quantities by GnuCash commodity
+as the asset allocation report. Within each asset class, combine quantities by GnuCash commodity
 GUID. For currency-denominated GICs and bonds, use the account GUID as the contract
 identifier (one contract per account). Show recorded instrument types, native
 closing price and date, report-currency value, and weight in the selected scope.
@@ -123,7 +133,7 @@ Sort holdings within each class by descending value, with unavailable valuations
 last. Show class subtotals and the overall total. With `--details`, show the source
 accounts, quantities and values for each consolidated holding.
 
-## `fot report investment-purpose [--date YYYY-MM-DD] [--details]`
+## `fot reports investment-purpose [--date YYYY-MM-DD] [--details]`
 
 Use all in-scope financial assets and the configured reporting currency. Show
 all four investment purposes with their value and weight relative to all assets,
@@ -135,7 +145,7 @@ show only the contributing accounts for that purpose. Missing valuations mark th
 affected totals incomplete. A zero or incomplete denominator yields N/A.
 Pending Investment describes allocation intent and carries no liquidity assumption.
 
-## `fot report liquidity [--date YYYY-MM-DD] [--details]`
+## `fot reports liquidity-profile [--date YYYY-MM-DD] [--details]`
 
 Use the shared financial asset snapshot, reporting currency and exclusions.
 Show all six effective account liquidity types, with unset accounts in Unknown.
@@ -143,15 +153,17 @@ Summary weights use total financial assets. Cross-tabulate liquidity by investme
 purpose with row and column totals. Deployable Capital breaks down pending
 investment only. Its potential upper bound is immediate + marketable + redeemable
 pending investment, before settlement, redemption, account restrictions, taxes,
-fees and outstanding obligations. Maturity does not change the liquidity assignment.
+fees and outstanding obligations. The report proceeds directly from the potential
+deployable capital total to holdings by liquidity. Maturity does not change the liquidity assignment.
 
-Within each liquidity group show consolidated positions by descending value.
+Order Locked holdings by ascending maturity date, with undated holdings last.
+Within each date and in other liquidity groups, sort by descending market value.
 Preserve asset class, instrument identity, purpose and maturity date when merging.
 Holding weights use the liquidity subtotal. Show contributing accounts with
 `--details`. Mark affected cells and aggregates incomplete for missing prices or
 FX; unknown or zero denominators yield N/A.
 
-## `fot report performance`
+## `fot reports performance`
 
 Provide investment return analysis. Intended measures include:
 

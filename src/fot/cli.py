@@ -5,14 +5,14 @@ from datetime import date
 from pathlib import Path
 
 
-def choose_report(names: list[str]) -> str | None:
+def choose_report(priorities: dict[str, str]) -> str | None:
     from .table import table
 
-    choices = {str(number): name for number, name in enumerate(names, start=1)}
+    choices = {str(number): name for number, name in enumerate(priorities, start=1)}
     print(
         table(
-            ["No.", "Report"],
-            list(choices.items()),
+            ["No.", "Priority", "Report"],
+            [[number, priorities[name], name] for number, name in choices.items()],
             title="Available Reports",
             numeric=(0,),
         )
@@ -31,7 +31,7 @@ def choose_report(names: list[str]) -> str | None:
             # Erase the viewport and saved lines, then return the cursor home.
             print("\x1b[2J\x1b[3J\x1b[H", end="", flush=True)
             return choices[choice]
-        print(f"Enter a number from 1 to {len(names)}, or q.")
+        print(f"Enter a number from 1 to {len(choices)}, or q.")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -57,15 +57,14 @@ def main(argv: list[str] | None = None) -> int:
     actions = gnucash.add_subparsers(dest="action", required=True)
     actions.add_parser("open", help="Open GnuCash with the configured book on macOS.")
     actions.add_parser("sync", help="Import the configured GnuCash book.")
-    report_group = commands.add_parser("report", help="Portfolio reports.")
+    report_group = commands.add_parser("reports", help="Portfolio reports.")
     reports = report_group.add_subparsers(dest="action")
-    report = reports.add_parser("balance", help="Show native-unit account balances.")
-    report.add_argument(
-        "--date", metavar="YYYY-MM-DD", help="Inclusive posting date (default: today)."
-    )
-    report.add_argument(
-        "--account", metavar="PATH", help="Include this account and its descendants."
-    )
+    priorities = {}
+
+    def add_report(name: str, priority: str, help: str) -> argparse.ArgumentParser:
+        priorities[name] = priority
+        return reports.add_parser(name, help=f"{priority} — {help}")
+
     from . import market_cli
 
     classify = commands.add_parser(
@@ -78,30 +77,25 @@ def main(argv: list[str] | None = None) -> int:
         help="Effective date (default: today).",
     )
 
-    summary = reports.add_parser(
+    summary = add_report(
         "financial-asset-summary",
+        "R0",
         help="Summarize household financial assets and liabilities.",
     )
     summary.add_argument("--date", type=market_cli.day, default=date.today())
     from .financial_summary import SCOPES
 
-    allocation = reports.add_parser(
-        "allocation", help="Show asset allocation by class and investment purpose."
+    allocation = add_report(
+        "asset-allocation",
+        "R0",
+        help="Show asset allocation by class and investment purpose.",
     )
     allocation.add_argument("--scope", choices=SCOPES, default="all")
     allocation.add_argument("--date", type=market_cli.day, default=date.today())
-    purpose = reports.add_parser(
-        "investment-purpose",
-        help="Show asset values and consolidated holdings by investment purpose.",
-    )
-    purpose.add_argument("--date", type=market_cli.day, default=date.today())
-    purpose.add_argument(
-        "--details",
-        action="store_true",
-        help="Show the accounts contributing to each holding.",
-    )
-    consolidated = reports.add_parser(
-        "consolidated-holdings", help="Combine holdings by asset class and instrument."
+    consolidated = add_report(
+        "consolidated-holdings",
+        "R0",
+        help="Combine holdings by asset class and instrument.",
     )
     consolidated.add_argument("--date", type=market_cli.day, default=date.today())
     consolidated.add_argument("--scope", choices=SCOPES, default="all")
@@ -110,8 +104,38 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Show the accounts contributing to each holding.",
     )
-    holdings = reports.add_parser(
-        "holdings-by-accounts",
+    purpose = add_report(
+        "investment-purpose",
+        "R0",
+        help="Show asset values and consolidated holdings by investment purpose.",
+    )
+    purpose.add_argument("--date", type=market_cli.day, default=date.today())
+    purpose.add_argument(
+        "--details",
+        action="store_true",
+        help="Show the accounts contributing to each holding.",
+    )
+    liquidity = add_report(
+        "liquidity-profile",
+        "R0",
+        help="Show liquidity, pending deployable capital and holdings.",
+    )
+    liquidity.add_argument("--date", type=market_cli.day, default=date.today())
+    liquidity.add_argument(
+        "--details", action="store_true", help="Show contributing accounts."
+    )
+    report = add_report(
+        "account-balances", "R1", help="Show native-unit account balances."
+    )
+    report.add_argument(
+        "--date", metavar="YYYY-MM-DD", help="Inclusive posting date (default: today)."
+    )
+    report.add_argument(
+        "--account", metavar="PATH", help="Include this account and its descendants."
+    )
+    holdings = add_report(
+        "holdings-by-account",
+        "R1",
         help="Value holdings in the configured reporting currency.",
     )
     holdings.add_argument("--date", type=market_cli.day, default=date.today())
@@ -121,18 +145,11 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Show prices, FX rates and observation dates.",
     )
-    liquidity = reports.add_parser(
-        "liquidity", help="Show liquidity, pending deployable capital and holdings."
-    )
-    liquidity.add_argument("--date", type=market_cli.day, default=date.today())
-    liquidity.add_argument(
-        "--details", action="store_true", help="Show contributing accounts."
-    )
     market_cli.register(commands)
     args = parser.parse_args(argv)
 
-    if args.command == "report" and args.action is None:
-        name = choose_report(list(reports.choices))
+    if args.command == "reports" and args.action is None:
+        name = choose_report(priorities)
         if name is None:
             return 0
         args.action = name
@@ -158,11 +175,27 @@ def main(argv: list[str] | None = None) -> int:
             from .table import table
 
             with connection(Path.cwd()) as db:
-                _, paths = account_hierarchy(db)
-            names = [":".join(path) for path in sorted(paths.values()) if path]
+                accounts, paths = account_hierarchy(db)
+            keyword = args.filter.casefold()
+            names = []
+            for guid, path in sorted(paths.items(), key=lambda item: item[1]):
+                name = ":".join(path)
+                if not name or keyword not in name.casefold():
+                    continue
+                if args.instrument is not None:
+                    commodity, namespace, symbol = accounts[guid][3:6]
+                    if args.instrument != commodity and (
+                        namespace is None or args.instrument != f"{namespace}:{symbol}"
+                    ):
+                        continue
+                names.append(name)
             if sys.stdout.isatty():
                 print(
-                    table(["Account"], [[name] for name in names], account_paths=True)
+                    table(
+                        ["Account", "Full Account Name"],
+                        [[name, name] for name in names],
+                        account_paths=True,
+                    )
                 )
             else:
                 for name in names:
@@ -173,33 +206,33 @@ def main(argv: list[str] | None = None) -> int:
             return run(args, Path.cwd())
         elif args.command in {"market", "instrument"}:
             return market_cli.run(args, Path.cwd())
-        elif args.command == "report" and args.action == "liquidity":
+        elif args.command == "reports" and args.action == "liquidity-profile":
             from .liquidity_report import liquidity_report
 
             print(liquidity_report(Path.cwd(), args.date, args.details))
-        elif args.command == "report" and args.action == "investment-purpose":
+        elif args.command == "reports" and args.action == "investment-purpose":
             from .purpose_report import investment_purpose_report
 
             print(investment_purpose_report(Path.cwd(), args.date, args.details))
-        elif args.command == "report" and args.action == "consolidated-holdings":
+        elif args.command == "reports" and args.action == "consolidated-holdings":
             from .consolidated import consolidated_report
 
             print(consolidated_report(Path.cwd(), args.date, args.scope, args.details))
-        elif args.command == "report" and args.action == "allocation":
+        elif args.command == "reports" and args.action == "asset-allocation":
             from .allocation import allocation_report
 
             print(allocation_report(Path.cwd(), args.date, args.scope))
-        elif args.command == "report" and args.action == "financial-asset-summary":
+        elif args.command == "reports" and args.action == "financial-asset-summary":
             from .financial_summary import financial_summary
 
             print(financial_summary(Path.cwd(), args.date))
-        elif args.command == "report" and args.action == "holdings-by-accounts":
+        elif args.command == "reports" and args.action == "holdings-by-account":
             print(
                 market_cli.holdings(
                     Path.cwd(), args.date, args.account, details=args.details
                 )
             )
-        elif args.command == "report":
+        elif args.command == "reports":
             from .portfolio import balance, format_balances
 
             cutoff = (

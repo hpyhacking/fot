@@ -9,7 +9,7 @@ def test_native_balances_and_scope(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     assert main(["init", "family"]) == 0
     monkeypatch.chdir(tmp_path / "family")
-    command = ["report", "balance", "--date", "2024-02-29"]
+    command = ["reports", "account-balances", "--date", "2024-02-29"]
     assert main(command) == 1
     assert "sync" in capsys.readouterr().err
     with closing(sqlite3.connect("database.sqlite3")) as db:
@@ -43,7 +43,7 @@ def test_native_balances_and_scope(tmp_path, monkeypatch, capsys):
     assert "Assets\tCAD\t90071992547409.93" in output
     assert "Liabilities" not in output
     assert main(command + ["--account", "Assets:R"]) == 1
-    assert main(["report", "balance", "--date", "2024-02-28"]) == 0
+    assert main(["reports", "account-balances", "--date", "2024-02-28"]) == 0
     earlier = capsys.readouterr().out
     assert "Assets\t—\tASSET" not in earlier
     assert "Assets\tRBC\tBANK\tCAD\t0" in earlier
@@ -51,6 +51,7 @@ def test_native_balances_and_scope(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("COLUMNS", "120")
     assert main(command) == 0
     terminal = capsys.readouterr().out
-    assert terminal.count("ACCOUNT") == 1
+    assert "ACCOUNT BALANCES" in terminal
+    assert terminal.count("ACCOUNT") == 2
     stock = next(line for line in terminal.splitlines() if "RBC:Stock" in line)
     assert stock.split()[:2] == ["Assets", "RBC:Stock"]

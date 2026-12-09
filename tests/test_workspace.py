@@ -24,7 +24,7 @@ def test_workspace_lifecycle(tmp_path, monkeypatch):
     assert config.read_text() == "# existing settings\n"
     with closing(sqlite3.connect("database.sqlite3")) as conn:
         assert conn.execute("select count(*) from _sqlite_migrations").fetchone() == (
-            9,
+            10,
         )
 
 
@@ -228,3 +228,29 @@ def test_workspace_backup(tmp_path, monkeypatch, capsys, external):
     assert main(["backup"]) == 1
     assert list(first.parent.glob("*.zip")) == [first]
     assert not list(first.parent.glob(".backup-*"))
+
+
+def test_rename_portfolio_type(tmp_path):
+    from sqlite_utils import Database
+
+    from fot.migrations import migrations
+
+    with closing(sqlite3.connect(tmp_path / "database.sqlite3")) as conn:
+        migrations.apply(Database(conn), stop_before="010_portfolio_type")
+        conn.executescript("""
+            INSERT INTO classifications VALUES
+                ('instrument-type','','fund','2025-01-01','managed_portfolio'),
+                ('instrument-type','a','','2025-02-01','managed_portfolio'),
+                ('instrument-type','a','','2025-03-01',NULL),
+                ('asset-class','','fund','2025-01-01','managed_portfolio');
+        """)
+        workspace.migrate(tmp_path)
+        workspace.migrate(tmp_path)
+        assert conn.execute(
+            "SELECT value FROM classifications ORDER BY dimension,effective_on"
+        ).fetchall() == [
+            ("managed_portfolio",),
+            ("portfolio",),
+            ("portfolio",),
+            (None,),
+        ]

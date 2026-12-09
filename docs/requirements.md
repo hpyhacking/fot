@@ -8,10 +8,10 @@ This is the requirements entry point, organized around the `fot` command tree. R
 |---|---|
 | Shared project behavior and data rules | [Shared requirements](requirements/shared.md) |
 | `fot gnucash open`, `sync` | [GnuCash](requirements/gnucash.md) |
-| `fot market update`, `backfill`, `price`, `fx-config`, `status` | [Market](requirements/market.md) |
+| `fot market update`, `record`, `backfill`, `price`, `fx-config`, `status` | [Market](requirements/market.md) |
 | `fot classify`, `fot instrument classify`, `fot account classify`, `fot account list` | [Classifications](requirements/classification.md) |
 | `fot instrument list`, `config`, `pending` | [Instruments](requirements/instrument.md) |
-| `fot report balance`, `holdings-by-accounts`, `financial-asset-summary`, `allocation`, `consolidated-holdings`, `investment-purpose`, `liquidity`, `performance` | [Portfolio](requirements/portfolio.md) |
+| `fot reports account-balances`, `holdings-by-account`, `financial-asset-summary`, `asset-allocation`, `consolidated-holdings`, `investment-purpose`, `liquidity-profile`, `performance` | [Portfolio](requirements/portfolio.md) |
 
 ## Top-Level Commands
 

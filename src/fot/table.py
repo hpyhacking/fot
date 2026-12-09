@@ -4,24 +4,42 @@ from collections.abc import Sequence
 from rich import box
 from rich.cells import cell_len
 from rich.console import Console
+from rich.padding import Padding
+from rich.rule import Rule
 from rich.table import Table
 from rich.text import Text
 
 
-def result_table(title: str | None = None) -> tuple[Console, Table]:
+def result_table() -> tuple[Console, Table]:
     console = Console(highlight=False, markup=False)
     return console, Table(
-        title=title,
-        title_justify="left",
         box=box.HORIZONTALS,
         padding=(0, 1),
     )
 
 
-def render_table(console: Console, grid: Table) -> str:
+def render_table(
+    console: Console, grid: Table, title: str | tuple[str, ...] | None = None
+) -> str:
+    if title:
+        # Rich tables have no column spans. Wrap the data grid in a single
+        # column so the title can use its full width without widening column one.
+        frame = Table.grid()
+        for heading in (title,) if isinstance(title, str) else title:
+            frame.add_row(Padding(Rule(style="table.border"), (0, 1)))
+            frame.add_row(Padding(Text(heading, style="bold"), (0, 2)))
+        frame.add_row(grid)
+        grid.expand = True
+        grid = frame
     with console.capture() as capture:
         console.print(grid)
     return capture.get().rstrip("\n")
+
+
+def report_information(name: str, rows: Sequence[Sequence[str]]) -> str:
+    return table(
+        [], [["Report Name", name], *rows], title=(name.upper(), "Report Information")
+    )
 
 
 def split_account(path: str) -> tuple[str, str]:
@@ -48,7 +66,7 @@ def table(
     headers: Sequence[str],
     rows: Sequence[Sequence[str]],
     *,
-    title: str | None = None,
+    title: str | tuple[str, ...] | None = None,
     account_paths: bool = False,
     numeric: tuple[int, ...] = (),
     total: Sequence[str] | None = None,
@@ -57,14 +75,17 @@ def table(
         if account_paths:
             headers = ["TOP-LEVEL ACCOUNT", "ACCOUNT", *headers[1:]]
             rows = [[*split_account(row[0]), *row[1:]] for row in rows]
-        lines = ["\t".join(row) for row in (headers, *rows)]
+        lines = ["\t".join(row) for row in rows]
+        if headers:
+            lines.insert(0, "\t".join(headers))
         if title:
-            lines.insert(0, title)
+            lines[:0] = (title,) if isinstance(title, str) else title
         if total:
             lines.append("\t".join(total))
         return "\n".join(lines)
 
-    console, grid = result_table(title)
+    console, grid = result_table()
+    grid.show_header = bool(headers)
     for index, label in enumerate(headers):
         grid.add_column(
             label.upper(),
@@ -89,4 +110,4 @@ def table(
         grid.add_row(
             *total[:-1], *([""] * (len(headers) - len(total))), total[-1], style="bold"
         )
-    return render_table(console, grid)
+    return render_table(console, grid, title)

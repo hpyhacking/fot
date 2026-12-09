@@ -32,7 +32,15 @@ def register(commands) -> None:
         ("asset-class", "instrument-type", "purpose", "liquidity-type"),
         day,
     )
-    account_actions.add_parser("list", help="List synced account paths.")
+    listing = account_actions.add_parser("list", help="List synced account paths.")
+    listing.add_argument(
+        "--filter",
+        default="",
+        help="Match text anywhere in the account path, ignoring case.",
+    )
+    listing.add_argument(
+        "--instrument", help="Match the account commodity by NAMESPACE:SYMBOL or GUID."
+    )
     actions.add_parser("pending", help="List securities missing a provider mapping.")
     actions.add_parser("list", help="List configured and pending instruments.")
     config = actions.add_parser(
@@ -40,7 +48,9 @@ def register(commands) -> None:
     )
     config.add_argument("selector")
     config.add_argument("--source", required=True, choices=PROVIDERS)
-    config.add_argument("--symbol", required=True)
+    config.add_argument(
+        "--symbol", default="", help="Provider symbol (optional for manual)."
+    )
     config.add_argument(
         "--currency", required=True, help="Provider quote currency, e.g. CAD."
     )
@@ -70,6 +80,21 @@ def register(commands) -> None:
     backfill.add_argument("selector")
     backfill.add_argument("--from", dest="start", type=day, required=True)
     backfill.add_argument("--to", dest="end", type=day, default=date.today())
+    record = actions.add_parser(
+        "record", help="Record a manual security price in its quote currency."
+    )
+    record.add_argument(
+        "selector",
+        nargs="?",
+        help="Security (defaults to the account commodity with --total).",
+    )
+    record.add_argument("--date", type=day, default=date.today())
+    amounts = record.add_mutually_exclusive_group(required=True)
+    amounts.add_argument("--price", help="Price per unit.")
+    amounts.add_argument(
+        "--total", help="Market value of this security in one account."
+    )
+    record.add_argument("--account", help="Exact synced account path for --total.")
     price = actions.add_parser("price", help="Query a saved security price or FX rate.")
     price.add_argument(
         "selector",
@@ -85,7 +110,7 @@ def pending_mappings(db) -> str:
 
 
 def run(args, directory: Path) -> int:
-    write = args.action in {"config", "fx-config", "update", "backfill"}
+    write = args.action in {"config", "fx-config", "update", "backfill", "record"}
     with market.connection(directory, write=write) as db:
         if args.action in {"config", "fx-config"}:
             fx = args.action == "fx-config"
@@ -150,6 +175,18 @@ def run(args, directory: Path) -> int:
             print(pending_mappings(db))
         elif args.action == "pending":
             print(pending_mappings(db))
+        elif args.action == "record":
+            if (args.total is not None) != (args.account is not None):
+                raise ValueError("Use --total and --account together.")
+            label, price, currency = market.record_price(
+                db,
+                args.selector,
+                args.date,
+                args.price if args.price is not None else args.total,
+                account=args.account,
+            )
+            shown = market.format_price(price, grouped=sys.stdout.isatty())
+            print(f"{label} on {args.date}: {shown} {currency} per unit.")
         elif args.action == "price":
             db.execute("BEGIN")
             rows = (
@@ -160,6 +197,7 @@ def run(args, directory: Path) -> int:
             if not rows:
                 print("No configured instruments or FX pairs.")
                 return 0
+            terminal = sys.stdout.isatty()
             prices = []
             for row in rows:
                 record = market.lookup(db, row, args.date)
@@ -175,7 +213,14 @@ def run(args, directory: Path) -> int:
                         row["source"],
                         row["symbol"],
                     )
-                prices.append([row["label"], *record])
+                day, value, currency, source, symbol = record
+                if value != "MISSING":
+                    value = market.format_price(
+                        value,
+                        grouped=terminal,
+                        money=terminal and row["kind"] == "security",
+                    )
+                prices.append([row["label"], day, value, currency, source, symbol])
             print(
                 table(
                     [
@@ -199,26 +244,29 @@ def run(args, directory: Path) -> int:
                 ]
             if not targets:
                 print("No active mappings enabled for updates.")
-            updated = []
+            results = []
             failed = False
             for row in targets:
                 try:
-                    count = market.refresh(
+                    counts = market.refresh(
                         db,
                         row,
                         getattr(args, "end", date.today()),
                         getattr(args, "start", None),
                         directory=directory,
                     )
-                    if sys.stdout.isatty():
-                        updated.append([row["label"], str(count)])
-                    else:
-                        print(f"{row['label']}: {count} observations")
+                    results.append([row["label"], *(str(count) for count in counts)])
                 except (OSError, ValueError) as exc:
                     failed = True
                     print(f"fot: {row['label']}: {exc}", file=sys.stderr)
-            if updated:
-                print(table(["Instrument", "Observations"], updated, numeric=(1,)))
+            if results:
+                print(
+                    table(
+                        ["Instrument", "Fetched", "Inserted", "Updated", "Unchanged"],
+                        results,
+                        numeric=(1, 2, 3, 4),
+                    )
+                )
             return int(failed)
     return 0
 
@@ -239,7 +287,7 @@ def holdings(
             holding = item.balance
             currency = item.currency or "-"
             close = (
-                item.price["value"]
+                market.format_price(item.price["value"], grouped=bool(grouping))
                 if item.price
                 else ("MISSING" if item.native is None else "-")
             )

@@ -7,7 +7,7 @@ from fractions import Fraction
 from pathlib import Path
 
 from .migrations import APPLICATION_ID
-from .table import table
+from .table import report_information, table
 from .workspace import DATABASE_NAME
 
 ASSETS = {"ASSET", "BANK", "CASH", "STOCK", "MUTUAL", "RECEIVABLE", "CURRENCY"}
@@ -150,10 +150,14 @@ def format_balances(rows: list[Balance], cutoff: date) -> str:
         group = "Assets" if row.kind in ASSETS else "Liabilities"
         totals[group, row.unit, row.commodity_guid] += row.quantity
     lines = [
+        report_information(
+            "Account Balances", [["Valuation Date", cutoff.isoformat()]]
+        ),
+        "",
         table(
             ["Account", "Type", "Unit", "Balance"],
             body,
-            title=f"Balances as of {cutoff}",
+            title="Balances",
             numeric=(3,),
             account_paths=True,
         ),

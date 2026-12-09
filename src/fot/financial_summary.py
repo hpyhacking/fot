@@ -1,6 +1,5 @@
 import sys
 import tomllib
-from collections import Counter
 from dataclasses import dataclass
 from datetime import date, datetime
 from fractions import Fraction
@@ -8,7 +7,7 @@ from pathlib import Path
 
 from . import classification, market
 from .portfolio import LIABILITIES, account_hierarchy
-from .table import table
+from .table import report_information, table
 from .trading_calendar import stale_price
 from .valuation import Valuation, currency_places, reporting_currency, valuations
 
@@ -105,7 +104,7 @@ class FinancialSnapshot:
     classes: dict[str, Amount]
     cells: dict[str, dict[str, Amount]]
     positions: list[AssetPosition]
-    quality: Counter
+    quality: dict[str, list[tuple[str, str, str]]]
 
     def scoped_totals(self, scope):
         _, selected = SCOPES[scope]
@@ -145,7 +144,16 @@ def financial_snapshot(directory: Path, cutoff: date) -> FinancialSnapshot:
     purposes = {key: Amount() for key in classification.INVESTMENT_PURPOSES}
     classes = {key: Amount() for key in classification.ASSET_CLASSES}
     cells = {key: {purpose: Amount() for purpose in purposes} for key in classes}
-    quality = Counter()
+    quality = {
+        check: []
+        for check in (
+            "Missing Prices",
+            "Stale Prices",
+            "Missing FX Rates",
+            "Unclassified Assets",
+            "Unallocated Assets",
+        )
+    }
     classified = []
     debts = Amount()
     assets = Amount()
@@ -171,28 +179,46 @@ def financial_snapshot(directory: Path, cutoff: date) -> FinancialSnapshot:
                     db, accounts, paths, holding.guid, holding.commodity_guid, cutoff
                 )
             )
-            quality["Missing Prices"] += item.native is None
-            quality["Missing FX Rates"] += item.missing_fx
-            if item.price:
-                quality["Stale Prices"] += stale_price(
-                    item.price["observed_on"],
-                    cutoff,
-                    item.price["symbol"],
-                    instrument_type,
+            origin = (holding.path, holding.unit)
+            if item.native is None:
+                reason = (
+                    f"No price through {cutoff}"
+                    if item.currency
+                    else "No security mapping"
+                )
+                quality["Missing Prices"].append((*origin, reason))
+            if item.missing_fx:
+                quality["Missing FX Rates"].append(
+                    (*origin, f"No {item.currency}/{base} rate through {cutoff}")
+                )
+            if item.price and stale_price(
+                item.price["observed_on"], cutoff, item.price["symbol"], instrument_type
+            ):
+                quality["Stale Prices"].append(
+                    (
+                        *origin,
+                        f"{item.price['source']} {item.price['symbol']}, last close {item.price['observed_on']}",
+                    )
                 )
             if holding.kind in LIABILITIES:
                 debts.add(-item.converted if item.converted is not None else None)
                 continue
-            if asset_class not in classes:
+            gaps = []
+            if asset_class not in classes or asset_class == "unclassified":
+                gaps.append(f"Asset Class: {asset_class or 'not set'}")
                 asset_class = "unclassified"
-            if purpose not in purposes:
-                purpose = "unallocated"
-            quality["Unclassified Assets"] += (
-                asset_class == "unclassified"
-                or instrument_type not in classification.INSTRUMENT_TYPES
+            if (
+                instrument_type not in classification.INSTRUMENT_TYPES
                 or instrument_type == "unclassified"
-            )
-            quality["Unallocated Assets"] += purpose == "unallocated"
+            ):
+                gaps.append(f"Instrument Type: {instrument_type or 'not set'}")
+            if gaps:
+                quality["Unclassified Assets"].append((*origin, ", ".join(gaps)))
+            if purpose not in purposes or purpose == "unallocated":
+                quality["Unallocated Assets"].append(
+                    (*origin, f"Investment Purpose: {purpose or 'not set'}")
+                )
+                purpose = "unallocated"
             namespace, mnemonic = accounts[holding.guid][4:6]
             classified.append(
                 AssetPosition(
@@ -271,91 +297,85 @@ def financial_summary(directory: Path, cutoff: date) -> str:
     investable = Amount(
         invested.value + pending.value, invested.complete and pending.complete
     )
-    return "\n\n".join(
-        [
-            table(
-                ["Field", "Value"],
+    sections = [
+        report_information(
+            "Financial Asset Summary",
+            [
+                ["Valuation Date", cutoff.isoformat()],
+                ["Base Currency", base],
                 [
-                    ["Report Name", "Financial Asset Summary"],
-                    ["Valuation Date", cutoff.isoformat()],
-                    ["Base Currency", base],
-                    [
-                        "Generated At",
-                        report_timestamp(datetime.now().astimezone()),
-                    ],
-                    [
-                        "Last Synced At",
-                        report_timestamp(datetime.fromisoformat(synced)),
-                    ],
-                    ["Status", "Complete" if complete else "Incomplete"],
+                    "Generated At",
+                    report_timestamp(datetime.now().astimezone()),
                 ],
-                title="Report Information",
-            ),
-            table(
-                ["Metric", f"Amount ({base})"],
                 [
-                    ["Total Financial Assets", amount(assets)],
-                    ["Total Liabilities", amount(debts)],
-                    ["Net Financial Assets", amount(net)],
+                    "Last Synced At",
+                    report_timestamp(datetime.fromisoformat(synced)),
                 ],
-                title="Financial Position",
-                numeric=(1,),
-            ),
-            breakdown(
-                "Capital by Purpose",
-                "Investment Purpose",
-                purposes,
-                classification.INVESTMENT_PURPOSES,
-                purposes.keys(),
-                rounded_groups(purposes, places),
-            ),
-            table(
-                ["Metric", "Value"],
+                ["Status", "Complete" if complete else "Incomplete"],
+            ],
+        ),
+        table(
+            ["Metric", f"Amount ({base})"],
+            [
+                ["Total Financial Assets", amount(assets)],
+                ["Total Liabilities", amount(debts)],
+                ["Net Financial Assets", amount(net)],
+            ],
+            title="Financial Position",
+            numeric=(1,),
+        ),
+        breakdown(
+            "Capital by Purpose",
+            "Investment Purpose",
+            purposes,
+            classification.INVESTMENT_PURPOSES,
+            purposes.keys(),
+            rounded_groups(purposes, places),
+        ),
+        table(
+            ["Metric", "Value"],
+            [
+                [f"Investable Assets ({base})", amount(investable)],
+                [f"Invested Capital ({base})", amount(invested)],
+                [f"Pending Investment ({base})", amount(pending)],
                 [
-                    [f"Investable Assets ({base})", amount(investable)],
-                    [f"Invested Capital ({base})", amount(invested)],
-                    [f"Pending Investment ({base})", amount(pending)],
-                    [
-                        "Invested Ratio",
-                        ratio(invested.value, investable.value)
-                        if investable.complete
-                        else "N/A",
-                    ],
-                    [
-                        "Pending Ratio",
-                        ratio(pending.value, investable.value)
-                        if investable.complete
-                        else "N/A",
-                    ],
+                    "Invested Ratio",
+                    ratio(invested.value, investable.value)
+                    if investable.complete
+                    else "N/A",
                 ],
-                title="Investment Capital",
-                numeric=(1,),
-            ),
-            breakdown(
-                "Asset Class Overview",
-                "Asset Class",
-                classes,
-                classification.ASSET_CLASSES,
-                {"unclassified"},
-                {
-                    key: sum(row.values())
-                    for key, row in snapshot.displayed_cells().items()
-                },
-            ),
-            table(
-                ["Check", "Count"],
                 [
-                    [name, str(quality[name])]
-                    for name in (
-                        "Missing Prices",
-                        "Stale Prices",
-                        "Missing FX Rates",
-                        "Unclassified Assets",
-                        "Unallocated Assets",
-                    )
+                    "Pending Ratio",
+                    ratio(pending.value, investable.value)
+                    if investable.complete
+                    else "N/A",
                 ],
-                title="Data Quality",
-                numeric=(1,),
-            ),
-        ]
-    )
+            ],
+            title="Investment Capital",
+            numeric=(1,),
+        ),
+        breakdown(
+            "Asset Class Overview",
+            "Asset Class",
+            classes,
+            classification.ASSET_CLASSES,
+            {"unclassified"},
+            {key: sum(row.values()) for key, row in snapshot.displayed_cells().items()},
+        ),
+        table(
+            ["Check", "Count"],
+            [[name, str(len(issues))] for name, issues in quality.items()],
+            title="Data Quality",
+            numeric=(1,),
+        ),
+    ]
+    sources = [[check, *issue] for check, issues in quality.items() for issue in issues]
+    if sources:
+        sections.append(
+            table(
+                ["Check", "Account", "Unit", "Issue"],
+                sources,
+                title="Data Quality Sources",
+            )
+        )
+    return "\n\n".join(sections)

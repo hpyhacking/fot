@@ -2,7 +2,7 @@
 
 ## Purpose and scope
 
-Family Office Tools is a lightweight command-line application for personal investment portfolio management. It should support accounting data synchronization, market data updates, current and historical valuation, asset allocation, and investment return analysis.
+fot is a lightweight command-line application for personal investment portfolio management. It should support accounting data synchronization, market data updates, current and historical valuation, asset allocation, and investment return analysis.
 
 The portfolio is on the scale of tens of millions of CAD, with CAD as the reporting base currency. The primary institutions are RBC Private Banking, RBC Dominion Securities (DS), and RBC Direct Investing (DI). Supported investments may include stocks, ETFs, crypto, GICs, cash, savings, mutual funds, and structured notes. The system is for long-term investment management, not high-frequency trading.
 
@@ -50,6 +50,9 @@ This is a starting proposal, not a fixed schema. Holdings, balances, market valu
 - Preserve local configuration, manual valuations, and market history when replacing imported accounting data.
 - Separate GnuCash identifiers, local instrument identifiers, and provider symbols.
 - Never silently substitute zero for missing data or present an incomplete total as complete.
+
+Terminal result tables place the section title in a full-width first row, aligned
+with the first column and separated from the column headings by a horizontal rule.
 
 ## Design principles
 

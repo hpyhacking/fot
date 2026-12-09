@@ -3,9 +3,13 @@ import sqlite3
 from collections.abc import Iterator
 from contextlib import closing, contextmanager
 from datetime import UTC, date, datetime
+from decimal import Decimal, InvalidOperation
+from fractions import Fraction
 from pathlib import Path
+from typing import NamedTuple
 
 from .migrations import APPLICATION_ID
+from .portfolio import ASSETS, account_balances, format_quantity
 from .providers import PROVIDERS
 from .workspace import DATABASE_NAME
 
@@ -66,7 +70,7 @@ def configure(
     fx: bool = False,
     watch: bool = False,
 ) -> int:
-    if (not fx and not symbol.strip()) or not selector.strip():
+    if (not fx and source != "manual" and not symbol.strip()) or not selector.strip():
         raise ValueError("A symbol and selector are required.")
     if source not in PROVIDERS or (
         not fx and not PROVIDERS[source].supports_securities
@@ -93,6 +97,9 @@ def configure(
             )
         elif ":" not in selector or "/" in selector:
             raise ValueError("Use NAMESPACE:SYMBOL for a watch instrument.")
+    if source == "manual":
+        symbol = symbol.strip() or selector.split(":", 1)[-1]
+        enabled = False
     currency = _currency(currency)
     if guid:
         existing = db.execute(
@@ -155,6 +162,91 @@ def lookup(db: sqlite3.Connection, row: sqlite3.Row, day: date) -> sqlite3.Row |
     ).fetchone()
 
 
+def format_price(value: str, *, grouped: bool = False, money: bool = False) -> str:
+    grouping = "," if grouped else ""
+    if not money and "/" not in value:
+        return format(Decimal(value), f"{grouping}f")
+    price = Fraction(value)
+    if abs(price) < 1:
+        return format(price, ".6g")
+    return format(price, f"{grouping}.2f")
+
+
+def record_price(
+    db: sqlite3.Connection,
+    selector: str | None,
+    day: date,
+    amount: str,
+    *,
+    account: str | None = None,
+) -> tuple[str, str, str]:
+    if day > date.today():
+        raise ValueError("The price date cannot be in the future.")
+    try:
+        number = Decimal(amount)
+    except InvalidOperation:
+        raise ValueError("Enter a positive decimal amount.") from None
+    if not number.is_finite() or number <= 0:
+        raise ValueError("Enter a positive decimal amount.")
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        holding = None
+        if account is not None:
+            balances = account_balances(db, day, account)
+            holding = next((b for b in balances if b.path == account), None)
+            if holding is None or holding.kind not in ASSETS:
+                raise ValueError("Select an asset account with an assigned commodity.")
+        if selector is not None:
+            row = resolve(db, selector)
+        elif holding is not None:
+            row = db.execute(
+                CATALOG + " WHERE i.commodity_guid=?", (holding.commodity_guid,)
+            ).fetchone()
+            if row is None:
+                raise ValueError(
+                    f"{holding.unit} has no provider mapping. Configure --source manual first."
+                )
+        else:
+            raise ValueError("Specify a security when recording a unit price.")
+        if holding is not None and holding.commodity_guid != row["commodity_guid"]:
+            raise ValueError("The selected account must hold this security.")
+        if row["source"] != "manual" or row["kind"] != "security":
+            raise ValueError(
+                f"{row['label']} uses provider '{row['source']}'. Manual entry requires --source manual."
+            )
+        price = str(number)
+        if holding is not None:
+            if holding.quantity <= 0:
+                raise ValueError(
+                    "The account must have a positive quantity on the price date."
+                )
+            price = format_quantity(Fraction(number) / holding.quantity)
+        db.execute(
+            """INSERT INTO market_prices
+               (instrument_id, observed_on, close, currency, source, symbol, fetched_at)
+               VALUES (?, ?, ?, ?, 'manual', ?, ?)
+               ON CONFLICT(instrument_id, observed_on) DO UPDATE SET
+                 close=excluded.close, currency=excluded.currency, source=excluded.source,
+                 symbol=excluded.symbol, fetched_at=excluded.fetched_at, adjusted_close=NULL""",
+            (
+                row["instrument_id"],
+                day.isoformat(),
+                price,
+                row["currency"],
+                row["symbol"],
+                datetime.now(UTC).isoformat(),
+            ),
+        )
+    return row["label"], price, row["currency"]
+
+
+class RefreshCounts(NamedTuple):
+    fetched: int
+    inserted: int
+    updated: int
+    unchanged: int
+
+
 def refresh(
     db: sqlite3.Connection,
     row: sqlite3.Row,
@@ -162,7 +254,7 @@ def refresh(
     start: date | None = None,
     *,
     directory: Path,
-) -> int:
+) -> RefreshCounts:
     if end > date.today() or (start and start > end):
         raise ValueError("Invalid market date range.")
     table, field = storage(row)
@@ -180,13 +272,18 @@ def refresh(
     observations = PROVIDERS[row["source"]].observations(
         row["symbol"], begin, end, directory
     )
-    points = sorted(
-        p for p in observations if p.day <= end and (begin is None or p.day >= begin)
-    )
+    points = {
+        p.day: p
+        for p in observations
+        if p.day <= end and (begin is None or p.day >= begin)
+    }
     if not points and (not previous or start is not None):
         raise ValueError("No published observations in the requested range.")
+    if not points:
+        return RefreshCounts(len(observations), 0, 0, 0)
     if begin is None:
-        points = points[-1:]
+        latest = max(points)
+        points = {latest: points[latest]}
     fetched = datetime.now(UTC).isoformat()
     with db:
         db.execute("BEGIN IMMEDIATE")
@@ -199,7 +296,38 @@ def refresh(
         if table == "market_prices":
             columns.append("adjusted_close")
         records = []
-        for point in points:
+        existing = {
+            record["observed_on"]: record
+            for record in db.execute(
+                f"SELECT * FROM {table} WHERE instrument_id=? AND observed_on BETWEEN ? AND ?",
+                (
+                    row["instrument_id"],
+                    min(points).isoformat(),
+                    max(points).isoformat(),
+                ),
+            )
+        }
+        inserted = updated = unchanged = 0
+        for point in points.values():
+            old = existing.get(point.day.isoformat())
+            if old is None:
+                inserted += 1
+            else:
+                adjusted = old["adjusted_close"] if table == "market_prices" else None
+                if (
+                    Fraction(old[field]) == point.close
+                    and (
+                        table != "market_prices"
+                        or (Decimal(adjusted) if adjusted is not None else None)
+                        == point.adjusted_close
+                    )
+                    and all(
+                        old[key] == row[key] for key in ("currency", "source", "symbol")
+                    )
+                ):
+                    unchanged += 1
+                    continue
+                updated += 1
             record = [
                 row["instrument_id"],
                 point.day.isoformat(),
@@ -223,4 +351,4 @@ def refresh(
             f"ON CONFLICT(instrument_id,observed_on) DO UPDATE SET {updates}",
             records,
         )
-    return len(points)
+    return RefreshCounts(len(observations), inserted, updated, unchanged)

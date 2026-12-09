@@ -4,7 +4,7 @@ from pathlib import Path
 from .classification import ASSET_CLASSES, INVESTMENT_PURPOSES
 from .consolidated import account_rows, consolidate
 from .financial_summary import Amount, financial_snapshot, rounded_groups
-from .table import table
+from .table import report_information, table
 
 
 def investment_purpose_report(directory: Path, cutoff: date, details: bool) -> str:
@@ -106,15 +106,13 @@ def investment_purpose_report(directory: Path, cutoff: date, details: bool) -> s
                     numeric=(3, 4),
                 )
             )
-    info = table(
-        ["Field", "Value"],
+    info = report_information(
+        "Investment Purpose Report",
         [
-            ["Report Name", "Investment Purpose Report"],
             ["Valuation Date", cutoff.isoformat()],
             ["Report Currency", snapshot.base],
             ["Status", "Complete" if assets.complete else "Incomplete"],
         ],
-        title="Report Information",
     )
     overview = table(
         ["Investment Purpose", header, "Weight (%)"],

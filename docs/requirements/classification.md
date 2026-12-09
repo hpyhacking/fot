@@ -9,8 +9,9 @@ Each commodity can have one asset class and one instrument type on a given date.
 New asset class assignments use `cash`, `fixed_income`, `equity`, `real_estate`,
 `commodities`, `crypto`, `multi_asset`, `other`, or `unclassified`. Historical
 custom asset class labels remain readable. New instrument type assignments use
-`cash`, `gic`, `stock`, `bond`, `etf`, `fund`, `crypto`, `property`, `other`,
-or `unclassified`. Existing custom types remain readable. Explicitly setting
+`cash`, `gic`, `stock`, `bond`, `etf`, `fund`, `portfolio`, `crypto`, `property`, `other`,
+or `unclassified`. Use **Portfolio** for a collection of investments
+tracked as a single holding. Existing custom types remain readable. Explicitly setting
 `unclassified` counts as an assignment and overrides the commodity default.
 Clearing an account override resumes inheritance. Assigning either
 dimension leaves the other intact.
@@ -50,7 +51,11 @@ a holding override. Unclassified accounts show Not assigned as their source.
 Historical lookups use assignment history and the current synced account tree.
 
 Run `fot account list` to list synced account paths in hierarchy order.
-Redirected output contains one full path per line.
+With no options, show all listed paths. Use `--filter TEXT` for a case-insensitive
+substring of the full path, or `--instrument NAMESPACE:SYMBOL` (or commodity
+GUID) for an exact match on the synced account commodity. Both filters can be
+combined, including for securities without a market provider mapping.
+The terminal table shows the split account hierarchy alongside the full colon-separated account name. Redirected output contains one full path per line.
 
 ## Account overrides
 

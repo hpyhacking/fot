@@ -1,5 +1,5 @@
 [project]
-name = "family-office-tools"
+name = "fot"
 version = "0.1.0"
 description = "Personal portfolio management CLI"
 requires-python = ">=3.13"

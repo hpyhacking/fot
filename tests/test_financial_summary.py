@@ -72,7 +72,7 @@ def test_financial_summary(family_book, capsys):
     directory = family_book
 
     def report(day):
-        assert main(["report", "financial-asset-summary", "--date", day]) == 0
+        assert main(["reports", "financial-asset-summary", "--date", day]) == 0
         return capsys.readouterr().out
 
     empty = report("2025-04-16")
@@ -102,8 +102,20 @@ def test_financial_summary(family_book, capsys):
         "Unallocated Assets\t0",
     ):
         assert line in page.splitlines()
-    assert "Savings" not in page and "House" not in page
-    assert "Stale Prices\t1" in report("2025-04-21")
+    assert "Data Quality Sources" not in empty
+    assert (
+        "Savings" not in page.split("Data Quality Sources")[0] and "House" not in page
+    )
+    assert (
+        "Unclassified Assets\tSavings\tUSD\tAsset Class: not set, Instrument Type: not set"
+        in page
+    )
+    stale = report("2025-04-21")
+    assert "Stale Prices\t1" in stale
+    assert (
+        "Stale Prices\tSavings:Units\tTSX:REIT\teodhd REIT.TO, last close 2025-04-17"
+        in stale
+    )
 
     with market.connection(directory, write=True) as db, db:
         db.execute("UPDATE market_prices SET observed_on='2025-05-01'")
@@ -118,6 +130,9 @@ def test_financial_summary(family_book, capsys):
         "Net Financial Assets\tINCOMPLETE",
         "Total Liabilities\t50.00",
         "Missing Prices\t1",
+        "Missing Prices\tSavings:Units\tTSX:REIT\tNo price through 2025-04-20",
+        "Missing FX Rates\tSavings:Certificate\tCAD\tNo CAD/USD rate through 2025-04-20",
+        "Unallocated Assets\tSavings\tUSD\tInvestment Purpose: unallocated",
         "Missing FX Rates\t2",
         "Unallocated Assets\t2",
         "Invested Ratio\tN/A",
@@ -136,7 +151,7 @@ def test_rounding_and_market_sessions():
 
 def test_allocation_scopes_and_cross_tab(family_book, capsys):
     def report(*options, cutoff="2025-04-20"):
-        assert main(["report", "allocation", "--date", cutoff, *options]) == 0
+        assert main(["reports", "asset-allocation", "--date", cutoff, *options]) == 0
         return capsys.readouterr().out.split("\n\n")
 
     with market.connection(family_book, write=True) as db, db:
@@ -192,7 +207,7 @@ def test_consolidated_holdings(family_book, capsys):
 
     def report(*args):
         assert (
-            main(["report", "consolidated-holdings", "--date", "2025-04-20", *args])
+            main(["reports", "consolidated-holdings", "--date", "2025-04-20", *args])
             == 0
         )
         return capsys.readouterr().out
@@ -230,7 +245,7 @@ def test_investment_purpose_report(family_book, capsys):
 
     def report(*options):
         assert (
-            main(["report", "investment-purpose", "--date", "2025-04-20", *options])
+            main(["reports", "investment-purpose", "--date", "2025-04-20", *options])
             == 0
         )
         return capsys.readouterr().out.split("\n\n")
@@ -324,7 +339,9 @@ def test_liquidity_report(family_book, capsys):
             classification.account_classes(db, guid, None, day, changes)
 
     def report(cutoff):
-        assert main(["report", "liquidity", "--date", cutoff, "--details"]) == 0
+        assert (
+            main(["reports", "liquidity-profile", "--date", cutoff, "--details"]) == 0
+        )
         return capsys.readouterr().out
 
     page = report(day.isoformat())
@@ -359,3 +376,20 @@ def test_liquidity_report(family_book, capsys):
         and "Potential Deployable Capital\tINCOMPLETE" in page
     )
     assert "Immediate\t10.00\tN/A" in page and "Marketable\tINCOMPLETE\tN/A" in page
+
+
+def test_locked_holdings_maturity_order(family_book, capsys):
+    day = date(2025, 4, 20)
+    with market.connection(family_book, write=True) as db, db:
+        for account, changes in [
+            ("s", {"instrument-type": "bond", "maturity-date": "2026-01-01"}),
+            ("g", {"maturity-date": "2027-01-01"}),
+            ("a", {}),
+        ]:
+            classification.account_classes(
+                db, account, None, day, {"liquidity-type": "locked", **changes}
+            )
+    assert main(["reports", "liquidity-profile", "--date", day.isoformat()]) == 0
+    section = capsys.readouterr().out.split("Holdings by Liquidity — Locked\n")[1]
+    dates = [row.split("\t")[-1] for row in section.splitlines()[1:4]]
+    assert dates == ["2026-01-01", "2027-01-01", "—"]

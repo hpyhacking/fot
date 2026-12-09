@@ -10,6 +10,7 @@ from .m006_classifications import create_classifications
 from .m007_account_overrides import enable_account_overrides
 from .m008_account_liquidity import enable_account_liquidity
 from .m009_account_maturity import enable_account_maturity
+from .m010_portfolio_type import rename_portfolio_type
 
 migrations = Migrations("fot")
 migrations(name="001_initialize")(initialize_database)
@@ -21,3 +22,4 @@ migrations(name="006_classifications")(create_classifications)
 migrations(name="007_account_overrides")(enable_account_overrides)
 migrations(name="008_account_liquidity")(enable_account_liquidity)
 migrations(name="009_account_maturity")(enable_account_maturity)
+migrations(name="010_portfolio_type")(rename_portfolio_type)

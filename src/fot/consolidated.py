@@ -1,7 +1,6 @@
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date
-from decimal import Decimal
 from fractions import Fraction
 from pathlib import Path
 
@@ -13,8 +12,9 @@ from .financial_summary import (
     financial_snapshot,
     rounded_groups,
 )
+from .market import format_price
 from .portfolio import format_quantity
-from .table import table
+from .table import report_information, table
 
 
 @dataclass
@@ -106,16 +106,14 @@ def consolidated_report(
         )
 
     sections = [
-        table(
-            ["Field", "Value"],
+        report_information(
+            "Consolidated Holdings Report",
             [
-                ["Report Name", "Consolidated Holdings Report"],
                 ["Valuation Date", cutoff.isoformat()],
                 ["Report Currency", snapshot.base],
                 ["Holding Scope", label],
                 ["Status", "Complete" if total.complete else "Incomplete"],
             ],
-            title="Report Information",
         )
     ]
     value_header = f"Market Value ({snapshot.base})"
@@ -149,7 +147,7 @@ def consolidated_report(
                     types,
                     item.currency or "—",
                     format_quantity(holding.quantity),
-                    format(Decimal(item.price["value"]), ",f")
+                    format_price(item.price["value"], grouped=True)
                     if item.price
                     else ("—" if first.currency_unit else "MISSING"),
                     money(shown) if holding.amount.complete else "INCOMPLETE",

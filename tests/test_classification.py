@@ -94,15 +94,23 @@ def test_list_accounts(workspace, capsys, monkeypatch):
         "Assets:Broker",
         "Assets:Broker:Shares",
     ]
+    for filters, expected in [
+        (["--filter", "bRoKeR"], ["Assets:Broker", "Assets:Broker:Shares"]),
+        (["--instrument", "TSX:XEQT"], ["Assets:Broker:Shares"]),
+        (["--filter", "broker", "--instrument", "cad"], ["Assets:Broker"]),
+        (["--filter", "missing"], []),
+    ]:
+        assert main(["account", "list", *filters]) == 0
+        assert capsys.readouterr().out.splitlines() == expected
     monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
     monkeypatch.setenv("NO_COLOR", "1")
     assert main(["account", "list"]) == 0
     result = capsys.readouterr().out
     assert [line.split() for line in result.splitlines() if line.strip(" ─")] == [
-        ["ACCOUNT"],
-        ["Assets", "—"],
-        ["Assets", "Broker"],
-        ["Assets", "Broker:Shares"],
+        ["ACCOUNT", "FULL", "ACCOUNT", "NAME"],
+        ["Assets", "—", "Assets"],
+        ["Assets", "Broker", "Assets:Broker"],
+        ["Assets", "Broker:Shares", "Assets:Broker:Shares"],
     ]
 
 
@@ -207,6 +215,7 @@ def test_web_classification_preview_and_save(workspace, capsys):
                 b'<small class="classification-source">CURRENCY:CAD</small>'
                 in listing.data
             )
+        assert b'<option value="portfolio">Portfolio</option>' in listing.data
         assert b'<option value="real_estate">Real Estate</option>' in listing.data
         assert b"Preview changes" in listing.data
         assert b'data-field="instrument-type" data-value="gic"' in listing.data

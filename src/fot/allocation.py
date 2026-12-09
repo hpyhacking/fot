@@ -3,7 +3,7 @@ from pathlib import Path
 
 from .classification import ASSET_CLASSES
 from .financial_summary import SCOPES, financial_snapshot, rounded_groups
-from .table import table
+from .table import report_information, table
 
 
 def allocation_report(directory: Path, cutoff: date, scope: str) -> str:
@@ -55,10 +55,9 @@ def allocation_report(directory: Path, cutoff: date, scope: str) -> str:
     footer.append(show(snapshot.assets, snapshot.assets.value))
     return "\n\n".join(
         [
-            table(
-                ["Field", "Value"],
+            report_information(
+                "Asset Allocation Report",
                 [
-                    ["Report Name", "Asset Allocation Report"],
                     ["Valuation Date", cutoff.isoformat()],
                     ["Report Currency", snapshot.base],
                     ["Allocation Scope", label],
@@ -67,7 +66,6 @@ def allocation_report(directory: Path, cutoff: date, scope: str) -> str:
                         "Complete" if snapshot.assets.complete else "Incomplete",
                     ],
                 ],
-                title="Asset Allocation Report",
             ),
             table(
                 ["Asset Class", f"Market Value ({snapshot.base})", "Weight (%)"],

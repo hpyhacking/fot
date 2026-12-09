@@ -3,7 +3,13 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 
-from .table import account_cells, render_table, result_table, split_account
+from .table import (
+    account_cells,
+    render_table,
+    report_information,
+    result_table,
+    split_account,
+)
 
 
 @dataclass(frozen=True)
@@ -58,7 +64,7 @@ def render_holdings(
         from rich.table import Table
         from rich.text import Text
 
-        console, grid = result_table(title)
+        console, grid = result_table()
         grid.add_column("ACCOUNT", justify="right", overflow="fold")
         accounts = account_cells([(row[0], row[1]) for row in body], console.width)
         if "QUANTITY" in headers:
@@ -95,15 +101,23 @@ def render_holdings(
             grid.add_row(
                 f"Total ({base})", *([""] * (len(headers) - 3)), total, style="bold"
             )
-        return render_table(console, grid)
+        return render_table(console, grid, title)
 
     account_headers = ["TOP-LEVEL ACCOUNT", "ACCOUNT", "UNIT"]
-    report = section(
-        f"Holdings as of {cutoff}",
-        [*account_headers, "QUANTITY", "NATIVE VALUE", f"VALUE ({base})"],
-        summary,
-        (3, 4, 5),
-        footer=True,
+    info = report_information(
+        "Holdings by Account",
+        [["Valuation Date", cutoff.isoformat()], ["Report Currency", base]],
+    )
+    report = (
+        info
+        + "\n\n"
+        + section(
+            "Holdings",
+            [*account_headers, "QUANTITY", "NATIVE VALUE", f"VALUE ({base})"],
+            summary,
+            (3, 4, 5),
+            footer=True,
+        )
     )
     if details:
         report += "\n\n" + section(

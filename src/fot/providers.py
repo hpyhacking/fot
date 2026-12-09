@@ -130,4 +130,20 @@ class Valet:
             raise ValueError("Incomplete Bank of Canada observation.") from None
 
 
-PROVIDERS: dict[str, DailyProvider] = {"eodhd": Eodhd(), "valet": Valet()}
+class Manual:
+    supports_securities = True
+
+    def fx_symbol(self, base: str, quote_currency: str) -> str:
+        raise ValueError("Manual FX rates are not supported.")
+
+    def observations(
+        self, symbol: str, start: date | None, end: date, directory: Path
+    ) -> list[Observation]:
+        raise ValueError("Use fot market record to enter a manual price.")
+
+
+PROVIDERS: dict[str, DailyProvider] = {
+    "eodhd": Eodhd(),
+    "valet": Valet(),
+    "manual": Manual(),
+}

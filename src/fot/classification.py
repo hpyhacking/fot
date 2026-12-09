@@ -45,6 +45,10 @@ INSTRUMENT_TYPES = {
     "fund": ClassificationOption(
         "Fund", "A fund held outside an ETF structure, such as a mutual fund."
     ),
+    "portfolio": ClassificationOption(
+        "Portfolio",
+        "A collection of investments tracked as a single holding.",
+    ),
     "crypto": ClassificationOption(
         "Crypto", "Cryptoassets held directly, such as BTC or ETH."
     ),

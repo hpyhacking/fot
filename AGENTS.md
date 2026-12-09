@@ -1,11 +1,10 @@
-# Family Office Tools: Agent Guide
+# fot: Agent Guide
 
 ## Project Overview
 
-Family Office Tools (FOT) is a lightweight Python CLI for accounting
+fot is a lightweight Python CLI for accounting
 imports, market data, portfolio valuation, and investment analysis.
 
-- Project directory: family-office-tools.
 - Python package and CLI entry point: fot.
 - Reporting base currency: CAD.
 
@@ -36,7 +35,7 @@ Do not treat proposed designs or unresolved questions as confirmed decisions.
 - Place application code in src/fot and create modules as needed.
 - Top-level commands handle initialization, database migration, configuration, status,
   and backup/restore.
-- Business command groups are gnucash, market, instrument, account, and report.
+- Business command groups are gnucash, market, instrument, account, and reports.
 - Share necessary code without adding forwarding-only layers.
 - Keep CLI handlers thin: parse inputs, call business functions,
   and present results.
@@ -75,8 +74,8 @@ Do not treat proposed designs or unresolved questions as confirmed decisions.
 - Choose an established CLI parsing library based on actual command
   complexity and implementation simplicity. Do not write a custom parser.
 - Render all structured terminal results with Rich using the shared table
-  style in `src/fot/table.py`. Follow `fot report holdings-by-accounts` for
-  horizontal rules (Rich box.HORIZONTALS), uppercase headers, left-aligned titles, right-aligned
+  style in `src/fot/table.py`. Follow `fot reports holdings-by-account` for
+  horizontal rules (Rich box.HORIZONTALS), uppercase headers, full-width title rows aligned to the first column, right-aligned
   numeric values and separated bold totals. Keep narrow results tabular.
   Preserve machine-readable output when stdout is redirected.
 - Write results to stdout and errors or progress to stderr.

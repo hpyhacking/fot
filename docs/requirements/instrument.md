@@ -34,6 +34,8 @@ fot instrument config "TSX:RY" --source eodhd --symbol RY.TO --currency CAD
 fot instrument list
 ```
 
+Use `--source manual --currency CAD` for a manually priced security quoted in CAD. The symbol is optional and automatic fetching is disabled.
+
 Confirm the listing and its trading currency before mapping. Daily EODHD bars
 do not identify their quote currency. Automatic updates are enabled by default.
 Repeat the config command with `--no-auto-update` to pause. Use `--watch` with
